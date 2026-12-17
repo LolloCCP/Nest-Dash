@@ -108,14 +108,14 @@
   .open .more { display: block }
   .open .less { display: none }
   .open #forecast #facts { display: block }
-  .open #forecast #hours { display: flex }
+  .open #forecast #hours { display: block }
   .open #bars { display: block }
   .open #player { display: flex; gap: 44px; align-items: center }
   .open #now { display: flex; flex-direction: column; align-items: stretch }
   .open .cut { white-space: normal; overflow-wrap: anywhere }
   .open #status { display: block }
   .open #forecast { align-self: start }
-  #week .row, #names .row, #details .row, #log .row { padding: 5px 0; border-top: 1px solid #ffffff1f }
+  #names .row, #details .row, #log .row { padding: 5px 0; border-top: 1px solid #ffffff1f }
   #media.open .dim { color: #d5d9de }
   #media.open { background: none; padding: 0 12px }
   .open #cover { height: 440px; align-self: center; border-radius: 20px }
@@ -134,8 +134,21 @@
   #gpuline, #upline { stroke: #fdd663 }
   #pc.open { display: grid; grid-template-columns: 1fr 1fr; column-gap: 44px; font-size: 22px }
   #weather.open, #claude.open { font-size: 24px }
-  #hours { display: flex; gap: 22px; overflow-x: auto; padding: 10px 0; font-size: 20px; text-align: center }
-  #hours div { flex: none }
+  #weather { --warm: #d95926; --rain: #3987e5 }
+  #hours { font-size: 18px; margin: 6px 0; touch-action: pan-y }
+  #legend { display: flex; gap: 24px; align-items: center }
+  #hour { margin-left: auto; color: #fff; font-size: 22px }
+  #legend i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; background: var(--warm); margin-right: 8px; vertical-align: middle }
+  .wet::before { width: 9px; height: 9px; border-radius: 0 50% 50%; transform: rotate(45deg); background: var(--rain) }
+  .wet::before { content: ''; display: inline-block; margin-right: 8px }
+  #plot { display: block; width: 100%; font-size: 16px; fill: #bdc1c6; text-anchor: middle }
+  #week > div { display: grid; grid-template-columns: 2.4em 1fr 3.4em 2em 2em; gap: 8px; align-items: center; padding: 1px 0; border-top: 1px solid #ffffff1f; white-space: nowrap }
+  .open #week > div { grid-template-columns: 2.4em 1.7fr 3.4em 2em 1fr 2em; gap: 16px; font-size: 20px }
+  #weather:not(.open) .range { display: none }
+  #week > div > :nth-child(2) { overflow: hidden; text-overflow: ellipsis }
+  #week > div > :nth-child(4) { text-align: right }
+  .range { height: 8px; border-radius: 4px; background: #ffffff1f }
+  .range div { height: 8px; min-width: 8px; border-radius: 4px; background: var(--warm) }
   #log .row span { white-space: normal; overflow-wrap: anywhere }
   #log .row span:last-child { flex: 1 }
   .plain #glow { display: none }
@@ -185,7 +198,7 @@
 <main id="home">
 <section id="clocktile"><div><div id="clock"></div><div id="date" class="dim"></div></div></section>
 <section id="weather">
-  <div id="forecast"><div id="temp">Loading forecast...</div><div id="days" class="dim less"></div><div class="more"><div id="facts" class="dim"></div><div id="hours"></div><div id="week"></div></div></div>
+  <div id="forecast"><div id="temp">Loading forecast...</div><div id="days" class="dim less"></div><div class="more"><div id="facts" class="dim"></div><div id="hours"><div id="legend" class="dim"><span><i></i>Temperature</span><span class="wet">Chance of rain</span><span id="hour"></span></div><svg id="plot" viewBox="0 0 936 150" role="img" aria-label="Temperature and chance of rain for the next 24 hours"></svg></div><div id="week"></div></div></div>
 </section>
 <section id="tools">
   <button id="leave" class="icon" aria-label="Nest Hub screen"><svg viewBox="0 0 24 24"><path d="M12 3 3 10.5V21h6.5v-6h5v6H21V10.5z"/></svg></button>
@@ -472,6 +485,29 @@ function clock() {
   set('date', now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))
 }
 
+// Temperature line above, rain bars (0 to 100%) below: two scales, so two plots. Touch an hour to read it.
+function plot(hours) {
+  const temps = hours.map(h => h[1]), low = Math.min(...temps), high = Math.max(...temps)
+  const step = 936 / hours.length, x = i => (i + .5) * step, y = t => 72 - (t - low) * 48 / (high - low || 1)
+  const label = t => `<text x="${x(temps.indexOf(t))}" y="${y(t) + (t == high ? -10 : 22)}" fill="#fff">${Math.round(t)}°</text>`
+  $('plot').innerHTML = `<path d="M0 130H936" stroke="#ffffff40"/><path id="mark" stroke="#ffffff80"/>` +
+    hours.map(([t, , rain], i) => (rain ? `<path d="M${x(i) - 10} 130v${-rain * .28}q0-2 2-2h16q2 0 2 2v${rain * .28}z" fill="var(--rain)"/>` : '') +
+      (i % 3 ? '' : `<text x="${x(i)}" y="147">${t}</text>`)).join('') +
+    `<polyline points="${temps.map((t, i) => x(i) + ',' + y(t))}" fill="none" stroke="var(--warm)" stroke-width="3" stroke-linejoin="round"/>` +
+    label(high) + (low < high ? label(low) : '') + '<circle id="dot" r="6" fill="var(--warm)" stroke="#14171c" stroke-width="2"/>'
+  const pick = i => {
+    const [t, temp, rain, text] = hours[i]
+    $('mark').setAttribute('d', `M${x(i)} 8V130`)
+    $('dot').setAttribute('cx', x(i)); $('dot').setAttribute('cy', y(temp))
+    set('hour', `${i ? t : 'Now'} · ${Math.round(temp)}° · rain ${rain || 0}% · ${text}`)
+  }
+  $('plot').onpointerdown = $('plot').onpointermove = e => {
+    const box = $('plot').getBoundingClientRect()
+    pick(Math.max(0, Math.min(hours.length - 1, Math.floor((e.clientX - box.left) / box.width * hours.length))))
+  }
+  pick(0)
+}
+
 function show(s) {
   if (s.version != (version ??= s.version)) return location.reload()  // the page was updated on the PC
   if (!saving) apply(s.settings)
@@ -481,16 +517,19 @@ function show(s) {
     set('days', w.days.slice(0, 2).map(([, lo, hi, rain], i) => `${i ? 'Tomorrow' : 'Today'} ${span(lo, hi)} rain ${rain || 0}%`).join('\n'))
     set('facts', `${w.place} · feels ${Math.round(w.now.apparent_temperature)}° · humidity ${w.now.relative_humidity_2m}% · wind ${Math.round(w.now.wind_speed_10m)} km/h · sun ${w.sun.join(' to ')}`)
     const hours = JSON.stringify(w.hours)
-    if (hours != shownHours) {  // only on change, so the strip keeps its scroll position
+    if (hours != shownHours) {  // only on change, so a touched hour stays selected
       shownHours = hours
-      $('hours').replaceChildren(...w.hours.map(([t, temp, rain]) => {
-        const cell = el('div', '', '')
-        cell.append(el('div', 'dim', t), el('div', '', Math.round(temp) + '°'), el('div', 'dim', (rain || 0) + '%'))
-        return cell
-      }))
+      plot(w.hours)
     }
-    $('week').replaceChildren(...w.days.map(([day, lo, hi, rain, text]) =>
-      row(new Date(day + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long' }), `${text}  ·  ${span(lo, hi)}  ·  rain ${rain || 0}%`)))
+    const low = Math.min(...w.days.map(d => d[1])), scale = 100 / (Math.max(...w.days.map(d => d[2])) - low || 1)
+    $('week').replaceChildren(...w.days.map(([day, lo, hi, rain, text]) => {
+      const line = el('div', '', ''), range = el('div', 'range', ''), bar = el('div', '', '')
+      bar.style.cssText = `margin-left: ${(lo - low) * scale}%; width: ${(hi - lo) * scale}%`
+      range.append(bar)
+      line.append(el('div', '', new Date(day + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short' })), el('div', '', text),
+        el('div', 'wet', (rain || 0) + '%'), el('div', 'dim', Math.round(lo) + '°'), range, el('div', '', Math.round(hi) + '°'))
+      return line
+    }))
   }
   set('title', m ? m.title || 'Unknown title' : 'Nothing playing')
   set('artist', m ? m.artist : '')
