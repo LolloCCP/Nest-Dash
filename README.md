@@ -1,0 +1,140 @@
+# Nest-Dash
+
+Turn a Google Nest Hub into a live touch dashboard for your Windows PC. No custom firmware, no unlocking: the Hub stays stock and simply shows a web page that your PC serves and casts to it.
+
+![Home screen](docs/home.png)
+
+## What it does
+
+- **Media**: cover art, progress and controls for whatever Windows is playing. The background takes its colours from the cover.
+- **Apps**: a stream-deck-style launcher. Tap to start an app, tap again to minimize it, once more to bring it back.
+- **PC**: CPU, GPU, RAM, VRAM, network, busiest programs, free disk space.
+- **Notifications**: Windows and Phone Link notifications. Dismiss them from the Hub.
+- **Weather**: now, the next 24 hours and 7 days ([Open-Meteo](https://open-meteo.com), no account needed).
+- **Server**: whether the services on one machine of yours are up, and how fast they answer.
+- **Claude**: what [Claude Code](https://claude.com/claude-code) is doing (optional).
+
+Tap a tile to open its full page.
+
+| Media page | Weather page |
+|---|---|
+| ![Media page](docs/media.png) | ![Weather page](docs/weather.png) |
+
+### Your own layout
+
+Open the settings (sliders button, or hold the home screen for a second) and choose **Choose and arrange**. Drag in only the elements you want, move them, and pull a corner to resize. Everything snaps to a 12 x 8 grid.
+
+![Layout editor](docs/editor.png)
+
+The settings also cover colours, 12/24 h clock, night dimming, hiding notification text and timers.
+
+## What you need
+
+- A Google Nest Hub, already set up in the Google Home app. Tested on the **1st gen**. The 2nd gen should work too, but has not been tested.
+- A PC with Windows 10 or 11 that stays on while you use the dashboard. Tested on Windows 11.
+- [Python](https://www.python.org/downloads/) 3.10 or newer. Tested with 3.14.
+- The PC and the Hub on the same network. The PC's own mobile hotspot works too.
+
+## Setup
+
+**1. Download and install**
+
+```
+git clone https://github.com/LolloCCP/Nest-Dash.git
+cd Nest-Dash
+python -m pip install -r requirements.txt
+copy config.example.json config.json
+```
+
+**2. Find the Hub's IP address**
+
+In the Google Home app, open the Hub, then its settings and device information. Reserve that address for the Hub in your router, because the dashboard stops working if it changes.
+
+**3. Fill in `config.json`**
+
+| Key | Meaning |
+|---|---|
+| `hub_ip` | The Hub's IP address. Only this address can open the dashboard. |
+| `city` | City for the weather. Use `""` to turn the weather off. |
+| `server_host` | Address of a machine to watch. |
+| `services` | `["name", port]` pairs to check on that machine. Use `[]` for none. |
+
+**4. Let the Hub through the Windows firewall**
+
+Run this once in PowerShell **as administrator**, with your Hub's address:
+
+```powershell
+New-NetFirewallRule -DisplayName "Nest-Dash" -Direction Inbound -Protocol TCP -LocalPort 8766 -RemoteAddress 192.168.1.50 -Action Allow
+```
+
+**5. Start it**
+
+```
+python dashboard.py
+```
+
+The dashboard appears on the Hub within about 30 seconds. Windows may ask to let the app read notifications.
+
+### Add your apps
+
+Create a folder called `apps` next to `dashboard.py` and put shortcuts in it. Every file becomes a button with its own icon, in alphabetical order. Game links (`.url`) and `.bat` files work too, but can only be started, not minimized.
+
+### Start with Windows
+
+Press Win+R and open `shell:startup`. Create a shortcut there with this target, using your own paths:
+
+```
+"C:\Path\to\pythonw.exe" "C:\Path\to\Nest-Dash\dashboard.py"
+```
+
+`pythonw.exe` is next to `python.exe` and runs without a window. Messages then go to `dashboard.log`.
+
+### Claude Code (optional)
+
+Add this to `~/.claude/settings.json`, with your own path:
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "python \"C:/Path/to/Nest-Dash/claude_hook.py\"", "timeout": 5 }] }],
+    "PreToolUse": [{ "hooks": [{ "type": "command", "command": "python \"C:/Path/to/Nest-Dash/claude_hook.py\"", "timeout": 5 }] }],
+    "Notification": [{ "hooks": [{ "type": "command", "command": "python \"C:/Path/to/Nest-Dash/claude_hook.py\"", "timeout": 5 }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "python \"C:/Path/to/Nest-Dash/claude_hook.py\"", "timeout": 5 }] }]
+  }
+}
+```
+
+The Hub only shows Claude's status. It cannot approve anything.
+
+## Using it next to Google's own screen
+
+Google does not allow third-party tabs on the Hub, so the two take turns:
+
+- The **house button** gives the screen back to Google for 10 minutes (you can change this in the settings).
+- To return sooner, press a **volume button** on the back of the Hub.
+- If you play something else on the Hub, the dashboard leaves it alone and returns when the Hub is idle.
+
+## How it works
+
+`dashboard.py` collects the data. `hub.py` serves `hub.html` on port 8766 and uses [PyChromecast](https://github.com/home-assistant-libs/pychromecast) to open it on the Hub through DashCast, a third-party cast app. It checks every 20 seconds that the page is still up and casts it again if not. The page asks the PC for new data once a second.
+
+## Security
+
+- The page is plain HTTP and is served only to the IP address in `hub_ip`. Use it on a network you trust, and do not forward port 8766 to the internet.
+- Anyone who can touch the Hub can read your notifications, control your media and start the apps in `apps`. You can hide notification text on the home screen in the settings.
+
+## Problems
+
+| Problem | Try |
+|---|---|
+| `the Hub did not open http://...` | The firewall rule from step 4, with the right address. |
+| `Failed to execute start app` | Finish setting up the Hub in the Google Home app, then restart it. |
+| "PC offline" on the Hub | `dashboard.py` is not running, or the PC is asleep. |
+| No notifications | Allow access in Windows Settings > Privacy & security > Notifications. |
+| Layout is a mess | **Default** in the layout editor, or delete `hub_settings.json`. |
+
+Run the tests with `python test_hub.py`.
+
+## License
+
+[MIT](LICENSE). Not affiliated with Google or Anthropic.

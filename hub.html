@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Dashboard</title>
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { --accent: #8ab4f8; width: 100vw; height: 100vh; overflow: hidden; background: #0b0d10; color: #e8eaed;
+         font: 20px/1.3 "Google Sans", Roboto, sans-serif; user-select: none }
+  #home { width: 100vw; height: 100vh; padding: 16px; display: grid; gap: 12px; grid-template: repeat(8, 1fr) / repeat(12, 1fr) }
+  /* every tile is a container, so its content adapts to whatever size the user gives it */
+  section { position: relative; container-type: size; background: #14171cb3; border-radius: 20px; padding: 12px 18px; min-width: 0; min-height: 0; overflow: hidden }
+  section:active:not(.open):not(:has(button:active)) { background: #2a2f36cc }
+  #clocktile, #weather, #tools { display: flex; align-items: center }
+  #tools { padding: 4px; justify-content: space-evenly; flex-wrap: wrap }
+  #forecast { width: 100% }
+  #media { padding: 14px }
+  #player { height: 100%; display: flex; gap: 20px }
+  #cover { height: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 12px; box-shadow: 0 8px 30px #000a }
+  #now { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between }
+  /* The cover drawn at 16x9 pixels and stretched: a soft coloured backdrop that costs the Hub almost nothing */
+  #glow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; opacity: .38 }
+  #notifs { overflow-y: auto }
+  #apps { display: flex; flex-direction: column }
+  /* only whole rows of icons that fit the tile; the Apps page has them all */
+  #deck { flex: 1; min-height: 0; overflow: hidden; display: grid; gap: 8px; margin-top: 4px;
+          grid-template: repeat(auto-fill, 72px) / repeat(auto-fill, minmax(64px, 1fr)); grid-auto-rows: 0 }
+  .app { padding: 0; min-height: 0; display: grid; place-content: center; background: #ffffff14; font-size: 20px; overflow: hidden }
+  .app img { width: 52px; height: 52px; object-fit: contain; display: block; margin: auto }
+  .app span { display: none }
+  .app.sent { outline: 3px solid var(--accent) }
+  .app.failed { outline: 3px solid #f6a09a }
+  #clock { font-size: min(38cqw, 65cqh); font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums }
+  .icon { width: 52px; height: 52px; min-height: 0; border-radius: 26px; display: inline-grid; place-items: center; vertical-align: middle }
+  .icon svg { width: 26px; fill: currentColor }
+  #days { white-space: pre }
+  #title, #online { font-size: 1.4em }
+  #temp { font-size: 1.25em }
+  .dim { color: #a5abb3; font-size: .85em }
+  .cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  #status { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere }
+  .row { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums }
+  .row span { white-space: nowrap }
+  .row span:first-child { overflow: hidden; text-overflow: ellipsis }
+  #pc:not(.open), #server:not(.open) { font-size: 17px; padding: 14px }
+  #server:not(.open) .row { gap: 6px }
+  .bar { height: 6px; border-radius: 3px; background: #ffffff26; overflow: hidden; margin: 3px 0 8px }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px }
+  #progress { background: #fff }
+  button { border: 0; border-radius: 14px; background: #ffffff1f; color: inherit; font: inherit; min-height: 56px }
+  button:active { background: #ffffff4d }
+  #keys { display: flex; justify-content: center; align-items: center; gap: 28px }
+  #keys button { width: 64px; height: 56px; border-radius: 32px; display: grid; place-items: center; padding: 0 }
+  #keys button:nth-child(2) { width: 96px; background: #fff; color: #111 }
+  #keys svg { width: 30px; fill: currentColor }
+  .note { padding: 10px 0; border-top: 1px solid #ffffff1f; overflow-wrap: anywhere }
+  .note button { float: right; width: 48px; min-height: 48px; margin-left: 8px }
+  .bad { color: #f6a09a }
+  .ask { color: #fdd663 }
+  ::-webkit-scrollbar { display: none }
+
+  @container (max-height: 200px) {
+    .tall { display: none }
+    #status { -webkit-line-clamp: 1 }
+    #now { flex-direction: row; align-items: center; gap: 12px }
+    #now > :first-child { flex: 1; min-width: 0 }
+    #keys { gap: 8px }
+    #keys button { width: 56px }
+  }
+  @container (max-height: 200px) and (min-width: 400px) {
+    #bars { display: flex; gap: 24px }
+    #bars > div { display: block; flex: 1 }
+  }
+  @container (max-height: 200px) and (max-width: 400px) {
+    #cover, #artist { display: none }
+    #now { flex-direction: column; align-items: stretch; gap: 4px }
+  }
+  @container (min-height: 200px) and (max-width: 600px) {
+    #player { display: grid; grid-template: 1fr auto auto / auto 1fr; gap: 8px 18px; align-items: center }
+    #now { display: contents }
+    #cover { height: min(100cqh - 130px, 55cqw) }
+    #now > :nth-child(2), #keys { grid-column: 1 / 3 }
+  }
+  @container (min-height: 200px) and (max-width: 300px) {
+    #player { grid-template: auto auto 1fr / 1fr; text-align: center; gap: 6px }
+    #cover { height: min(100cqh - 140px, 100cqw); margin: auto }
+    #now > :nth-child(2) { display: none }
+    #now > :first-child { min-width: 0 }
+    #keys { grid-column: 1; gap: 8px }
+    #keys button { width: 52px }
+    #keys button:nth-child(2) { width: 72px }
+  }
+  @container (min-height: 310px) and (min-width: 400px) {
+    #forecast .more { display: block }
+    #forecast { align-self: start }
+    #forecast :is(#facts, #hours, #days) { display: none }
+    #status { -webkit-line-clamp: 8 }
+  }
+
+  /* A page is its tile, grown to the whole screen, with its .more parts shown */
+  .more, #back { display: none }
+  #back { position: fixed; top: 16px; left: 16px; width: 160px; height: 60px }
+  .opened #back { display: block }
+  .opened section:not(.open) { visibility: hidden }
+  .open { position: fixed; inset: 88px 16px 16px; font-size: 28px; padding: 16px 28px; overflow-y: auto; animation: grow .2s ease-out }
+  @keyframes grow { from { opacity: 0; transform: scale(.94) } }
+  .open .more { display: block }
+  .open .less { display: none }
+  .open #forecast #facts { display: block }
+  .open #forecast #hours { display: flex }
+  .open #bars { display: block }
+  .open #player { display: flex; gap: 44px; align-items: center }
+  .open #now { display: flex; flex-direction: column; align-items: stretch }
+  .open .cut { white-space: normal; overflow-wrap: anywhere }
+  .open #status { display: block }
+  .open #forecast { align-self: start }
+  #week .row, #names .row, #details .row, #log .row { padding: 5px 0; border-top: 1px solid #ffffff1f }
+  #media.open .dim { color: #d5d9de }
+  #media.open { background: none; padding: 0 12px }
+  .open #cover { height: 440px; align-self: center; border-radius: 20px }
+  .open #now { justify-content: center; gap: 36px }
+  .open #title { font-size: 40px; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden }
+  .open #keys button { width: 104px; height: 104px; border-radius: 52px }
+  .open #keys button:nth-child(2) { width: 128px; height: 128px; border-radius: 64px }
+  .open #keys svg { width: 48px }
+  .open #deck { overflow: visible; grid-template: none / repeat(5, 1fr); grid-auto-rows: 130px; gap: 16px }
+  .open .app { height: 130px; padding: 8px }
+  .open .app img { width: 76px; height: 76px }
+  .open .app span { display: block; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 8px }
+  .chart { width: 100%; height: 90px; background: #0b0d1080; border-radius: 8px; display: block; margin: 4px 0 10px }
+  .chart polyline { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke }
+  #gpuline, #upline { stroke: #fdd663 }
+  #pc.open { display: grid; grid-template-columns: 1fr 1fr; column-gap: 44px; font-size: 22px }
+  #weather.open, #claude.open { font-size: 24px }
+  #hours { display: flex; gap: 22px; overflow-x: auto; padding: 10px 0; font-size: 20px; text-align: center }
+  #hours div { flex: none }
+  #log .row span { white-space: normal; overflow-wrap: anywhere }
+  #log .row span:last-child { flex: 1 }
+  .plain #glow { display: none }
+  .plain { background: #000 }
+  .private #notifs:not(.open) .text { display: none }
+  #night { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 5; transition: opacity 1s }
+  .dimmed #night { opacity: .7 }
+
+  #settings:not(.open) { display: none }
+  #settings { font-size: 22px }
+  #options > div { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 10px 0; border-top: 1px solid #ffffff1f }
+  #options button, #editbar button { padding: 0 18px; min-height: 52px }
+  #options button { margin-left: 8px }
+  #options .on { background: var(--accent); color: #111 }
+  #options .swatch { width: 52px; border-radius: 26px }
+  #options .swatch.on { outline: 3px solid #fff; outline-offset: 2px }
+
+  /* the layout editor: the home screen shrinks to make room for the menu on the right and the bar below */
+  .edit, #menu, #editbar, #ghost { display: none }
+  .editing #home { transform: scale(.76); transform-origin: 0 0; border: 2px solid #ffffff40; border-radius: 24px; touch-action: none;
+                   --w: calc((100vw - 24px) / 12); --h: calc((100vh - 24px) / 8);  /* a dot at every grid corner */
+                   background: radial-gradient(circle, #ffffff59 2.5px, transparent 3px) calc(8px - var(--w) / 2) calc(8px - var(--h) / 2) / var(--w) var(--h) }
+  .editing section { overflow: hidden }
+  .editing .edit { display: grid; place-items: center; position: absolute; inset: 0; z-index: 1; border-radius: 20px; font-size: 24px;
+                   background: #0b0d10a6; border: 2px solid #ffffff59; touch-action: none }
+  .edit button, .edit i { position: absolute; width: 58px; height: 58px; min-height: 0; display: grid; place-items: center; font: 34px/1 sans-serif }
+  .edit button { left: 0; top: 0; border-radius: 18px 0 18px 0; background: #3a4049 }
+  .edit i { right: 0; bottom: 0; border-radius: 18px 0 18px 0; background: var(--accent); color: #111; touch-action: none }
+  .dragged { opacity: .35 }
+  .editing #ghost { display: block; z-index: 2; border-radius: 20px; border: 4px solid var(--accent); background: #ffffff26; pointer-events: none }
+  .editing #ghost.no { border-color: #f6a09a; background: #f6a09a40 }
+  .editing #menu { display: flex; flex-direction: column; gap: 6px; position: fixed; right: 12px; top: 12px; bottom: 12px; width: 214px;
+                   background: #1b1f25; border-radius: 20px; padding: 12px }
+  #menu div { flex: 1; max-height: 52px; display: flex; align-items: center; padding: 0 14px; border-radius: 12px; background: #343a43; touch-action: none }
+  #menu .placed { background: none; color: #a5abb3 }
+  #menu .placed::after { content: '✓'; margin-left: auto }
+  .removing #menu { outline: 4px solid #f6a09a }
+  .editing #editbar { display: flex; align-items: center; gap: 10px; position: fixed; left: 16px; bottom: 16px; width: 750px; height: 104px }
+  #hint { flex: 1; font-size: 18px; color: #c9ced5 }
+  #editbar .on { background: var(--accent); color: #111 }
+  #empty { display: none; position: fixed; inset: 0; place-items: center; color: #a5abb3; pointer-events: none }
+  #offline { position: fixed; inset: 0; z-index: 6; background: #0b0d10e6; display: grid; place-items: center; font-size: 36px }
+  [hidden] { display: none !important }
+</style>
+<canvas id="glow" width="16" height="9"></canvas>
+<button id="back">← Back</button>
+<main id="home">
+<section id="clocktile"><div><div id="clock"></div><div id="date" class="dim"></div></div></section>
+<section id="weather">
+  <div id="forecast"><div id="temp">Loading forecast...</div><div id="days" class="dim less"></div><div class="more"><div id="facts" class="dim"></div><div id="hours"></div><div id="week"></div></div></div>
+</section>
+<section id="tools">
+  <button id="leave" class="icon" aria-label="Nest Hub screen"><svg viewBox="0 0 24 24"><path d="M12 3 3 10.5V21h6.5v-6h5v6H21V10.5z"/></svg></button>
+  <button id="gear" class="icon" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M3 5h10v2H3zM17 5h4v2h-4zM14 3h2v6h-2zM3 11h4v2H3zM11 11h10v2H11zM8 9h2v6H8zM3 17h8v2H3zM15 17h6v2h-6zM12 15h2v6h-2z"/></svg></button>
+</section>
+<section id="media">
+  <div id="player">
+  <img id="cover" alt="" hidden>
+  <div id="now">
+    <div><div id="title" class="cut"></div><div id="artist" class="dim cut"></div><div id="album" class="dim more"></div></div>
+    <div class="tall"><div class="bar"><i id="progress"></i></div><div class="row dim"><span id="pos"></span><span id="end"></span></div></div>
+    <div id="keys">
+      <button data-press="1"></button><button data-press="2"></button><button data-press="3"></button>
+    </div>
+  </div>
+  </div>
+</section>
+<section id="notifs"><div id="count" class="dim"></div><div id="list"></div></section>
+<section id="apps"><div class="dim">Apps</div><div id="deck"></div></section>
+<section id="pc">
+  <div>
+  <div id="bars">
+  <div>
+  <div class="row"><span>CPU</span><span id="cpu"></span></div><div class="bar"><i id="cpubar"></i></div>
+  <div class="row"><span>GPU</span><span id="gpu"></span></div><div class="bar"><i id="gpubar"></i></div>
+  </div>
+  <div class="tall">
+  <div class="row"><span>RAM</span><span id="ram"></span></div><div class="bar"><i id="rambar"></i></div>
+  <div class="row"><span>VRAM</span><span id="vram"></span></div><div class="bar"><i id="vrambar"></i></div>
+  </div>
+  </div>
+  <div class="more">
+    <div class="dim">Last 2 minutes: <span style="color:var(--accent)">CPU</span>, <span style="color:#fdd663">GPU</span></div>
+    <svg class="chart" viewBox="0 0 119 100" preserveAspectRatio="none"><polyline id="cpuline"/><polyline id="gpuline"/></svg>
+    <div class="row dim"><span id="down"></span><span id="up"></span></div>
+    <svg class="chart" viewBox="0 0 119 100" preserveAspectRatio="none"><polyline id="downline"/><polyline id="upline"/></svg>
+  </div>
+  </div>
+  <div class="more">
+    <div class="dim">Busiest programs</div><div id="top">Reading...</div>
+    <div class="dim" style="margin-top:10px">Disks</div><div id="disks"></div>
+    <div class="dim" style="margin-top:10px"><span id="uptime"></span> · <span id="ip"></span> · ping <span id="ping"></span></div>
+  </div>
+</section>
+<section id="server"><div id="services" class="less">Checking...</div><div class="more"><div id="host" class="dim"></div><div id="details"></div></div></section>
+<section id="claude">
+  <div>Claude</div><div id="project" class="dim cut"></div>
+  <div id="prompt" class="dim cut tall"></div><div id="status"></div><div id="foot" class="dim"></div>
+  <div class="more"><div class="dim" style="margin-top:10px">Recent actions</div><div id="log"></div></div>
+</section>
+<div id="ghost"></div>
+</main>
+<div id="empty">Hold the screen for a second to open the settings</div>
+<section id="settings"><div id="options"></div></section>
+<div id="menu"></div>
+<div id="editbar"><span id="hint"></span><button id="clear">Clear</button><button id="reset">Default</button><button id="done" class="on">Done</button></div>
+<div id="night"></div>
+<div id="offline" hidden>PC offline</div>
+<script>
+const $ = id => document.getElementById(id)
+const set = (id, text) => $(id).textContent = text  // never innerHTML: titles and messages come from outside
+const width = (id, pct) => $(id).style.width = Math.min(Math.max(pct || 0, 0), 100) + '%'
+const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0')
+const gb = b => (b / 2 ** 30).toFixed(1)
+const rate = b => { let u = 0; while (b >= 1000 && u < 3) { b /= 1000; u++ } return b.toFixed(1) + ' ' + ['B', 'KB', 'MB', 'GB'][u] + '/s' }
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text })
+const row = (left, right, cls = '') => {
+  const r = el('div', 'row', '')
+  r.append(el('span', '', left), el('span', cls, right))
+  return r
+}
+const line = (id, values, max = 100, width = 120) =>
+  $(id).setAttribute('points', values.map((v, i) => `${width - values.length + i},${98 - v * 96 / max}`).join(' '))
+const ago = s => s < 60 ? 'now' : s < 3600 ? Math.floor(s / 60) + ' min' : s < 86400 ? Math.floor(s / 3600) + ' h' : Math.floor(s / 86400) + ' d'
+const time = t => new Date(t * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+const appName = id => (n => n[0].toUpperCase() + n.slice(1))(id.split('!')[0].split('_')[0].replace(/\.exe$/i, '').split('.').pop() || '?')
+const span = (lo, hi) => `${Math.round(lo)}/${Math.round(hi)}°`
+const ICONS = { Previous: 'M6 5h2.5v14H6zM19 5v14L9.5 12z', Next: 'M15.5 5H18v14h-2.5zM5 5v14l9.5-7z',
+                Play: 'M7 4v16l13-8z', Pause: 'M6 4h4.5v16H6zM13.5 4H18v16h-4.5z' }
+let notes = '', history = [], shownKeys, shownArt, shownApps, shownHours, version
+const glow = $('glow').getContext('2d')
+const noCover = () => { $('cover').hidden = true; glow.clearRect(0, 0, 16, 9) }
+$('cover').onerror = noCover
+$('cover').onload = () => { $('cover').hidden = false; glow.drawImage($('cover'), 0, 0, 16, 9) }
+
+// ---- settings: the PC stores them, this table knows the choices. The first choice is the default.
+const CHOICES = {
+  backdrop: ['Background', { album: 'Album colours', plain: 'Black' }],
+  accent: ['Colour', { '#8ab4f8': '', '#81c995': '', '#fcad70': '', '#ff8bcb': '', '#c58af9': '' }],
+  clock: ['Clock', { '24h': '24 h', '12h': '12 h' }],
+  night: ['Dim the screen at night', { off: 'Off', '22-7': '22 to 7', '23-7': '23 to 7', '0-8': '0 to 8' }],
+  notes: ['Notifications on the home screen', { full: 'Full text', private: 'App names only' }],
+  home: ['Return to the home screen after', { 0: 'Never', 1: '1 min', 5: '5 min' }],
+  away: ['Nest Hub button leaves for', { 10: '10 min', 5: '5 min', 30: '30 min', 60: '1 hour' }],
+}
+const COLS = 12, ROWS = 8
+const TILES = {  // id: [name, smallest size, default place as x, y, width, height]
+  clocktile: ['Clock', [3, 2], [0, 0, 4, 2]],
+  weather: ['Weather', [3, 2], [6, 0, 3, 2]],
+  tools: ['Buttons', [2, 1], [4, 0, 2, 2]],
+  media: ['Media', [3, 2], [0, 2, 6, 4]],
+  notifs: ['Notifications', [3, 2], [9, 0, 3, 6]],
+  apps: ['Apps', [2, 2], [0, 6, 6, 2]],
+  pc: ['PC', [3, 2], [6, 2, 3, 4]],
+  server: ['Server', [3, 2], [6, 6, 3, 2]],
+  claude: ['Claude', [3, 2], [9, 6, 3, 2]],
+}
+const DEFAULT = Object.fromEntries(Object.entries(TILES).map(([id, t]) => [id, t[2]]))
+let cfg = {}, shownCfg, saving = 0, queue = Promise.resolve(), lastTouch = Date.now()
+
+function apply(saved) {
+  const key = JSON.stringify(saved)
+  if (key == shownCfg) return
+  shownCfg = key
+  cfg = { tiles: {} }
+  for (const [id, [, values]] of Object.entries(CHOICES)) {
+    const keys = Object.keys(values), first = id == 'away' ? '10' : id == 'home' ? '0' : keys[0]  // JS sorts number keys
+    cfg[id] = keys.includes(String(saved[id])) ? String(saved[id]) : first
+  }
+  for (const [id, place] of Object.entries(saved.tiles || DEFAULT))  // skips anything that does not fit
+    if (id in TILES && Array.isArray(place) && place.length == 4 && place.every(Number.isInteger) && fits(id, place) && free(place)) cfg.tiles[id] = place
+
+  document.body.style.setProperty('--accent', cfg.accent)
+  document.body.classList.toggle('plain', cfg.backdrop == 'plain')
+  document.body.classList.toggle('private', cfg.notes == 'private')
+  for (const id in TILES) {
+    const place = cfg.tiles[id], t = $(id)
+    t.hidden = !place
+    if (place) put(t, place)
+  }
+  $('empty').style.display = Object.keys(cfg.tiles).length ? 'none' : 'grid'
+  $('menu').replaceChildren(...Object.keys(TILES).map(id => {
+    const item = el('div', id in cfg.tiles ? 'placed' : '', TILES[id][0])
+    if (!(id in cfg.tiles)) item.onpointerdown = e => drag(e, id, 'new')
+    return item
+  }))
+  $('options').replaceChildren(choice('Home screen', [button('Choose and arrange', false, () => edit(true))]),
+    ...Object.entries(CHOICES).map(([id, [label, values]]) => choice(label, Object.entries(values).map(([value, text]) => {
+      const b = button(text, cfg[id] == value, () => change({ [id]: value }))
+      if (id == 'accent') { b.className += ' swatch'; b.style.background = value; b.setAttribute('aria-label', value) }
+      return b
+    }))))
+  clock(); dim()
+}
+const button = (text, on, click) => Object.assign(el('button', on ? 'on' : '', text), { onclick: click })
+const choice = (label, buttons) => { const d = el('div', '', ''), b = el('span', '', ''); b.append(...buttons); d.append(el('span', '', label), b); return d }
+
+function change(part) {
+  const next = { ...cfg, ...part }
+  saving++  // until the PC has them, its older copy must not undo this
+  apply({ ...next, away: +next.away })
+  const body = JSON.stringify({ ...next, away: +next.away })
+  return queue = queue.then(async () => {  // one at a time, so quick taps arrive in order
+    const r = await fetch('/settings', { method: 'POST', body }).catch(() => ({}))
+    saving--
+    if (!r.ok) set('hint', 'Not saved: the PC did not answer')
+  })
+}
+
+// ---- the layout editor
+const put = (t, [x, y, w, h]) => { t.style.gridArea = `${y + 1} / ${x + 1} / span ${h} / span ${w}` }
+const fits = (id, [x, y, w, h]) => x >= 0 && y >= 0 && w >= TILES[id][1][0] && h >= TILES[id][1][1] && x + w <= COLS && y + h <= ROWS
+const overlap = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+const free = (place, except) => Object.entries(cfg.tiles).every(([id, other]) => id == except || !overlap(place, other))
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi)
+const HINT = 'Drag elements in from the menu. Drag to move, pull the corner to resize, drop on the menu to remove.'
+
+function edit(on) {
+  open(null)
+  document.body.classList.toggle('editing', on)
+  $('notifs').scrollTop = 0
+  $('ghost').hidden = true
+  set('hint', HINT)
+}
+
+// Where a tile would land: { tiles: the new layout, place } or { place } alone if it cannot go there
+function landing(id, mode, px, py, grab) {  // px, py: the finger, in grid cells
+  const old = cfg.tiles[id], [, [minW, minH], preset] = TILES[id]
+  if (mode == 'size') {
+    const place = [old[0], old[1], clamp(Math.round(px - old[0]), minW, COLS - old[0]), clamp(Math.round(py - old[1]), minH, ROWS - old[1])]
+    return free(place, id) ? { place, tiles: { ...cfg.tiles, [id]: place } } : { place }
+  }
+  const at = (w, h) => [clamp(Math.round(px - (grab ? grab[0] : w / 2)), 0, COLS - w), clamp(Math.round(py - (grab ? grab[1] : h / 2)), 0, ROWS - h), w, h]
+  const first = old ? at(old[2], old[3]) : at(preset[2], preset[3])
+  if (free(first, id)) return { place: first, tiles: { ...cfg.tiles, [id]: first } }
+  if (!old)  // a new tile shrinks to the space there is, largest first
+    for (const [w, h] of sizes(minW, minH, preset[2], preset[3])) if (free(at(w, h))) return { place: at(w, h), tiles: { ...cfg.tiles, [id]: at(w, h) } }
+  const under = Object.keys(cfg.tiles).find(other => other != id && overlap([px, py, 0.01, 0.01], cfg.tiles[other]))
+  if (under && fits(id, cfg.tiles[under]) && (!old || fits(under, old))) {  // take its place; it gets ours, or goes back to the menu
+    const tiles = { ...cfg.tiles, [id]: cfg.tiles[under] }
+    if (old) tiles[under] = old
+    else delete tiles[under]
+    return { place: cfg.tiles[under], tiles, under }
+  }
+  return { place: first }
+}
+function sizes(minW, minH, maxW, maxH) {
+  const all = []
+  for (let w = minW; w <= maxW; w++) for (let h = minH; h <= maxH; h++) all.push([w, h])
+  return all.sort((a, b) => b[0] * b[1] - a[0] * a[1])
+}
+
+function drag(e, id, mode) {
+  e.preventDefault(); e.stopPropagation()
+  if (saving) return  // the last change is still on its way
+  const source = e.currentTarget, ghost = $('ghost'), old = cfg.tiles[id]
+  const cell = e => {
+    const box = $('home').getBoundingClientRect(), scale = box.width / $('home').offsetWidth
+    return [((e.clientX - box.left) / scale - 10) / ((innerWidth - 20) / COLS), ((e.clientY - box.top) / scale - 10) / ((innerHeight - 20) / ROWS)]
+  }
+  const start = cell(e), grab = old && [start[0] - old[0], start[1] - old[1]]
+  let result = null, remove = false
+  source.setPointerCapture(e.pointerId)
+  if (old) $(id).classList.add('dragged')
+  source.onpointermove = e => {
+    const overMenu = e.clientX >= $('menu').getBoundingClientRect().left
+    remove = mode == 'move' && overMenu
+    result = overMenu && mode != 'size' ? null : landing(id, mode, ...cell(e), grab)
+    document.body.classList.toggle('removing', remove)
+    ghost.hidden = !result
+    if (result) { put(ghost, result.place); ghost.classList.toggle('no', !result.tiles) }
+    set('hint', remove ? `Let go to remove ${TILES[id][0]}` : !result ? HINT : !result.tiles ? 'No room here'
+      : result.under ? `${old ? 'Swap with' : 'Replace'} ${TILES[result.under][0]}` : `${TILES[id][0]}: ${result.place[2]} × ${result.place[3]}`)
+  }
+  const stop = commit => {
+    source.onpointermove = source.onpointerup = source.onpointercancel = null
+    $(id).classList.remove('dragged'); document.body.classList.remove('removing')
+    ghost.hidden = true
+    set('hint', HINT)
+    if (commit && remove) removeTile(id)
+    else if (commit && result?.tiles) change({ tiles: result.tiles })
+  }
+  source.onpointerup = () => stop(true)
+  source.onpointercancel = () => stop(false)
+}
+function removeTile(id) {
+  const tiles = { ...cfg.tiles }
+  delete tiles[id]
+  change({ tiles })
+}
+for (const id in TILES) {
+  const cover = el('div', 'edit', TILES[id][0]), x = button('×', false, () => removeTile(id)), corner = el('i', '', '⤡')
+  x.setAttribute('aria-label', 'Remove ' + TILES[id][0])
+  x.onpointerdown = e => e.stopPropagation()
+  corner.onpointerdown = e => drag(e, id, 'size')
+  cover.onpointerdown = e => drag(e, id, 'move')
+  cover.onclick = e => e.stopPropagation()
+  cover.append(x, corner)
+  $(id).append(cover)
+}
+$('gear').onclick = () => open($('settings'))
+$('done').onclick = () => edit(false)
+$('reset').onclick = () => change({ tiles: DEFAULT })
+$('clear').onclick = () => change({ tiles: {} })
+
+// Holding the home screen opens the settings, so they can be reached without the Buttons tile
+let hold, held = false
+const letGo = () => clearTimeout(hold)
+addEventListener('pointerdown', e => {
+  letGo(); held = false
+  if (document.body.matches('.editing, .opened')) return
+  const [x, y] = [e.clientX, e.clientY]
+  hold = setTimeout(() => { held = true; open($('settings')) }, 900)
+  onpointermove = e => { if (Math.hypot(e.clientX - x, e.clientY - y) > 15) letGo() }
+})
+addEventListener('pointerup', letGo); addEventListener('pointercancel', letGo)
+addEventListener('click', e => { if (held) { held = false; e.stopPropagation(); e.preventDefault() } }, true)  // the hold's own click
+addEventListener('contextmenu', e => e.preventDefault())
+
+function dim() {  // a touch lights the screen for 30 s
+  const [from, to] = (cfg.night || 'off').split('-').map(Number), h = new Date().getHours()
+  const night = to >= 0 && (from < to ? h >= from && h < to : h >= from || h < to)
+  document.body.classList.toggle('dimmed', night && Date.now() - lastTouch > 30000)
+}
+addEventListener('pointerdown', () => { lastTouch = Date.now(); dim() }, true)
+setInterval(() => {
+  dim()
+  if (+cfg.home && Date.now() - lastTouch > cfg.home * 60000 && document.querySelector('.open')) open(null)
+}, 1000)
+
+function clock() {
+  const now = new Date()
+  set('clock', now.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: cfg.clock == '12h' }).replace(/ ?[ap]m/i, ''))
+  set('date', now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }))
+}
+
+function show(s) {
+  if (s.version != (version ??= s.version)) return location.reload()  // the page was updated on the PC
+  if (!saving) apply(s.settings)
+  const w = s.weather, m = s.media, c = s.claude
+  if (w) {
+    set('temp', `${Math.round(w.now.temperature_2m)}° ${w.text}`)
+    set('days', w.days.slice(0, 2).map(([, lo, hi, rain], i) => `${i ? 'Tomorrow' : 'Today'} ${span(lo, hi)} rain ${rain || 0}%`).join('\n'))
+    set('facts', `${w.place} · feels ${Math.round(w.now.apparent_temperature)}° · humidity ${w.now.relative_humidity_2m}% · wind ${Math.round(w.now.wind_speed_10m)} km/h · sun ${w.sun.join(' to ')}`)
+    const hours = JSON.stringify(w.hours)
+    if (hours != shownHours) {  // only on change, so the strip keeps its scroll position
+      shownHours = hours
+      $('hours').replaceChildren(...w.hours.map(([t, temp, rain]) => {
+        const cell = el('div', '', '')
+        cell.append(el('div', 'dim', t), el('div', '', Math.round(temp) + '°'), el('div', 'dim', (rain || 0) + '%'))
+        return cell
+      }))
+    }
+    $('week').replaceChildren(...w.days.map(([day, lo, hi, rain, text]) =>
+      row(new Date(day + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long' }), `${text}  ·  ${span(lo, hi)}  ·  rain ${rain || 0}%`)))
+  }
+  set('title', m ? m.title || 'Unknown title' : 'Nothing playing')
+  set('artist', m ? m.artist : '')
+  set('album', m ? [m.album, 'playing in ' + appName(m.app)].filter(Boolean).join(' · ') : '')
+  width('progress', m && m.end ? m.pos * 100 / m.end : 0)
+  set('pos', m && m.end ? mmss(m.pos) : ''); set('end', m && m.end ? mmss(m.end) : '')
+  const keys = m && m.video ? ['−10 s', '', '+10 s'] : ['Previous', '', 'Next']
+  keys[1] = m && m.status == 'Playing' ? 'Pause' : 'Play'
+  if (keys.join() != shownKeys) {
+    shownKeys = keys.join()
+    document.querySelectorAll('[data-press]').forEach((b, i) => {
+      b.setAttribute('aria-label', keys[i])
+      b.innerHTML = ICONS[keys[i]] ? `<svg viewBox="0 0 24 24"><path d="${ICONS[keys[i]]}"/></svg>` : keys[i]  // fixed strings only
+    })
+  }
+  const art = m && m.cover
+  if (art != shownArt) {
+    shownArt = art
+    if (art) $('cover').src = '/cover/' + art
+    else noCover()
+  }
+  if (s.apps.join('\n') != shownApps) {
+    shownApps = s.apps.join('\n')
+    $('deck').replaceChildren(...s.apps.map(name => {
+      const b = el('button', 'app', ''), img = el('img', '', '')
+      img.src = '/icon/' + encodeURIComponent(name); img.alt = ''
+      b.setAttribute('aria-label', name)
+      b.append(img, el('span', '', name))
+      b.onclick = async () => {
+        const r = await fetch('/launch/' + encodeURIComponent(name), { method: 'POST' }).catch(() => ({}))
+        const cls = r.ok ? 'sent' : 'failed'
+        b.classList.add(cls); setTimeout(() => b.classList.remove(cls), 1500)
+      }
+      return b
+    }))
+  }
+
+  const key = JSON.stringify(s.notifs)
+  if (key != notes) {  // only on change, so the list keeps its scroll position
+    notes = key
+    set('count', s.notifs.length ? `Notifications (${s.notifs.length})` : 'No notifications')
+    $('list').replaceChildren(...s.notifs.map(n => {
+      const note = el('div', 'note', '')
+      if (!n.phone) {
+        const x = el('button', '', '×')
+        x.setAttribute('aria-label', 'Dismiss')
+        x.onclick = () => send('/dismiss/' + n.id)
+        note.append(x)
+      }
+      note.append(el('div', 'dim', `${n.app} · ${time(n.time)}`), el('div', 'text', n.texts[0] || ''), el('div', 'text dim', n.texts.slice(1).join(' ')))
+      return note
+    }))
+  }
+
+  if (s.stats) {
+    const [cpu, gpu, vram, vramAll, ram, ramAll, rx, tx] = s.stats
+    set('cpu', cpu + '%'); width('cpubar', cpu)
+    set('gpu', gpu + '%'); width('gpubar', gpu)
+    set('ram', `${gb(ram)} / ${Math.round(ramAll / 2 ** 30)} GB`); width('rambar', ram * 100 / ramAll)
+    set('vram', `${gb(vram)} / ${Math.round(vramAll / 2 ** 30)} GB`); width('vrambar', vram * 100 / vramAll)
+    history = [...history, [cpu, gpu, rx, tx]].slice(-120)
+    line('cpuline', history.map(h => h[0])); line('gpuline', history.map(h => h[1]))
+    const peak = Math.max(1e5, ...history.map(h => Math.max(h[2], h[3])))
+    line('downline', history.map(h => h[2]), peak); line('upline', history.map(h => h[3]), peak)
+    set('down', '↓ ' + rate(rx)); set('up', '↑ ' + rate(tx))
+  }
+  set('ping', s.net.ping == null ? 'Offline' : Math.round(s.net.ping) + ' ms')
+
+  set('ip', s.net.ip)
+
+  if (s.server) {
+    const [services, players] = s.server
+    const cls = state => state.startsWith('DOWN') ? 'bad' : ''
+    $('details').replaceChildren(...services.map(([name, state]) => row(`${name} (port ${s.ports.find(p => p[0] == name)[1]})`,
+      state.startsWith('DOWN') || s.latency[name] == null ? state : `${state}  ·  ${s.latency[name].toFixed(1)} ms`, cls(state))))
+    $('services').replaceChildren(...services.map(([name, state]) => row(name, state, cls(state))))
+  }
+  set('host', s.host)
+
+  set('project', c.project); set('prompt', c.prompt)
+  set('status', c.waiting ? `Wants to use ${c.waiting}` : c.status || `Your turn (${mmss(c.ago)} ago)`)
+  $('status').classList.toggle('ask', !!c.waiting)
+  $('log').replaceChildren(...c.log.map(([t, text]) => row(time(t), text)))
+  set('foot', c.took == null ? '' : `${c.ago == null ? 'Busy' : 'Took'} ${mmss(c.took)} · ${c.tools} tools`)
+}
+
+async function poll() {
+  const r = await fetch('/state', { signal: AbortSignal.timeout(6000) })
+  if (!r.ok) throw Error(r.status)
+  show(await r.json())
+}
+async function pollPc() {
+  if ($('pc').classList.contains('open')) {
+    const p = await (await fetch('/pc')).json()
+    $('top').replaceChildren(...p.top.map(([name, cpu, ram]) => row(name, `${Math.round(cpu)}%  ·  ${gb(ram)} GB`)))
+    $('disks').replaceChildren(...p.disks.map(([name, used, total]) => row(name, `${Math.round((total - used) / 2 ** 30)} GB free of ${Math.round(total / 2 ** 30)}`)))
+    set('uptime', 'On for ' + ago(p.uptime))
+  }
+}
+setInterval(() => pollPc().catch(() => {}), 3000)
+const send = path => fetch(path, { method: 'POST' }).then(poll).catch(() => {})
+document.querySelectorAll('[data-press]').forEach(b => b.onclick = () => send('/press/' + b.dataset.press))
+
+function open(tile) {  // null: back to the home screen
+  document.querySelector('.open')?.classList.remove('open')
+  tile?.classList.add('open')
+  document.body.classList.toggle('opened', !!tile)
+  pollPc().catch(() => {})
+}
+document.querySelectorAll('#home section').forEach(t => t.onclick = e => { if (!e.target.closest('button') && !['clocktile', 'tools'].includes(t.id)) open(t) })
+$('leave').onclick = () => send('/leave')
+$('back').onclick = () => open(null)
+
+let fails = 0
+async function run() {
+  try { await poll(); fails = 0 } catch (e) { fails++; console.error(e) }
+  $('offline').hidden = fails < 5
+  setTimeout(run, 1000)
+}
+apply({}); setInterval(clock, 1000); run()
+</script>
+</html>

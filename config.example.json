@@ -1,0 +1,6 @@
+{
+  "hub_ip": "192.168.1.50",
+  "city": "Rome",
+  "server_host": "192.168.1.10",
+  "services": [["SSH", 22], ["Website", 80]]
+}
