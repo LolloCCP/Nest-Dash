@@ -9,7 +9,7 @@ Turn a Google Nest Hub into a live touch dashboard for your Windows PC. No custo
 - **Media**: cover art, progress and controls for whatever Windows is playing. The background takes its colours from the cover.
 - **Apps**: a stream-deck-style launcher. Tap to start an app, tap again to minimize it, once more to bring it back.
 - **PC**: CPU, GPU, RAM, VRAM, network, busiest programs, free disk space.
-- **Notifications**: Windows and Phone Link notifications. Dismiss them from the Hub.
+- **Notifications**: Windows and Phone Link notifications. Delete one with ×, or open the page and tap **Clear all**. This clears them in Windows, not on your phone.
 - **Weather**: now, the next 24 hours and 7 days ([Open-Meteo](https://open-meteo.com), no account needed).
 - **Server**: whether the services on one machine of yours are up, and how fast they answer.
 - **Claude**: what [Claude Code](https://claude.com/claude-code) is doing (optional).

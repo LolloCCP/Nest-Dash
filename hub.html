@@ -53,6 +53,8 @@
   #keys button:nth-child(2) { width: 96px; background: #fff; color: #111 }
   #keys svg { width: 30px; fill: currentColor }
   .note { padding: 10px 0; border-top: 1px solid #ffffff1f; overflow-wrap: anywhere }
+  #clearall { float: right; padding: 0 22px; margin: 0 0 10px 12px }
+  .note { clear: both }
   .note button { float: right; width: 48px; min-height: 48px; margin-left: 8px }
   .bad { color: #f6a09a }
   .ask { color: #fdd663 }
@@ -200,7 +202,7 @@
   </div>
   </div>
 </section>
-<section id="notifs"><div id="count" class="dim"></div><div id="list"></div></section>
+<section id="notifs"><button id="clearall" class="more">Clear all</button><div id="count" class="dim"></div><div id="list"></div></section>
 <section id="apps"><div class="dim">Apps</div><div id="deck"></div></section>
 <section id="pc">
   <div>
@@ -529,14 +531,15 @@ function show(s) {
   if (key != notes) {  // only on change, so the list keeps its scroll position
     notes = key
     set('count', s.notifs.length ? `Notifications (${s.notifs.length})` : 'No notifications')
+    $('clearall').hidden = !s.notifs.length
+    // only the ones on screen: one that arrives meanwhile stays
+    $('clearall').onclick = () => Promise.all(s.notifs.map(n => fetch('/dismiss/' + n.id, { method: 'POST' }))).then(poll).catch(() => {})
     $('list').replaceChildren(...s.notifs.map(n => {
       const note = el('div', 'note', '')
-      if (!n.phone) {
-        const x = el('button', '', '×')
-        x.setAttribute('aria-label', 'Dismiss')
-        x.onclick = () => send('/dismiss/' + n.id)
-        note.append(x)
-      }
+      const x = el('button', '', '×')
+      x.setAttribute('aria-label', 'Delete')
+      x.onclick = () => send('/dismiss/' + n.id)
+      note.append(x)
       note.append(el('div', 'dim', `${n.app} · ${time(n.time)}`), el('div', 'text', n.texts[0] || ''), el('div', 'text dim', n.texts.slice(1).join(' ')))
       return note
     }))

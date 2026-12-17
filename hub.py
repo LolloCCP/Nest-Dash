@@ -170,7 +170,7 @@ async def snapshot():
     return {"media": media and {"title": media[1], "artist": media[2], "status": media[3], "pos": media[4], "end": media[5],
                                 "video": d.is_video(media[0]), "album": album, "app": media[0].source_app_user_model_id,
                                 "cover": cover and zlib.crc32(cover) or None},
-            "notifs": [{"id": i, "app": app, "texts": texts, "phone": phone, "time": t} for i, app, texts, phone, t in notifs],
+            "notifs": [{"id": i, "app": app, "texts": texts, "time": t} for i, app, texts, _, t in notifs],
             "claude": {"project": c["project"], "prompt": c["prompt"], "status": c["status"], "tools": c["tools"], "log": c["log"], "waiting": waiting,
                        "took": c["start"] and (c["end"] or now) - c["start"], "ago": c["end"] and now - c["end"]},
             "apps": list(apps()), "version": os.path.getmtime(HTML), "settings": read_settings(), "stats": d.stats, "net": d.net, "server": d.server,
