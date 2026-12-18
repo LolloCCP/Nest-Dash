@@ -1,6 +1,7 @@
 """Google Nest Hub screen for dashboard.py: serves hub.html and the live data to the Hub, and keeps the page cast to it.
 
-Anything else running on the Hub (YouTube, music) is left alone; the page comes back when the Hub is idle again.
+Anything else playing on the Hub (YouTube, music) is left alone; the page comes back when the Hub is idle again,
+or when the other app has stayed paused as long as the "away" setting.
 The launcher shows every shortcut in the apps folder: add or delete files there to change it.
 Claude requests are shown but cannot be answered here, for safety.
 """
@@ -12,6 +13,9 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import psutil, pychromecast
 from pychromecast.controllers.dashcast import DashCastController
 from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as MediaManager
+from winrt.windows.networking.connectivity import NetworkInformation
+from winrt.windows.networking.networkoperators import (NetworkOperatorTetheringManager, TetheringOperationalState,
+                                                      TetheringOperationStatus)
 from winrt.windows.storage.streams import Buffer, InputStreamOptions
 from winrt.windows.ui.notifications.management import UserNotificationListener
 
@@ -27,6 +31,7 @@ d = None  # the running dashboard module, set by start()
 loop = asyncio.new_event_loop()  # all the media / notification calls for the Hub run here
 last_seen = 0.0  # when the page last asked for data
 away_until = 0.0
+paused_since = 0.0  # since when another app on the Hub has been paused
 wake = threading.Event()  # makes keep_cast check now
 cover = b""  # picture of the current track
 icons = {}  # app name: PNG, b"" if it has none
@@ -252,7 +257,27 @@ class Page(BaseHTTPRequestHandler):
         pass
 
 
+def find_hub():
+    """Windows' hotspot can give the Hub a new address after a restart: look it up by MAC, else keep the last one."""
+    arp = subprocess.run(["arp", "-a"], capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW).stdout
+    for line in arp.splitlines():
+        if d.HUB_MAC and d.HUB_MAC in line.lower():
+            d.HUB_IP = line.split()[0]
+
+
+async def hotspot_on():
+    """Turn the PC's mobile hotspot on (Windows turns it off by itself when nobody uses it)."""
+    profile = NetworkInformation.get_internet_connection_profile()
+    if profile is None:  # no internet yet: nothing to share
+        return
+    hotspot = NetworkOperatorTetheringManager.create_from_connection_profile(profile)
+    if hotspot.tethering_operational_state == TetheringOperationalState.OFF:
+        result = await hotspot.start_tethering_async()
+        print(time.strftime("%H:%M:%S"), "hotspot on:", result.status == TetheringOperationStatus.SUCCESS)
+
+
 def connect():
+    find_hub()
     return pychromecast.get_chromecast_from_host((d.HUB_IP, 8009, None, None, None), tries=1, timeout=5)
 
 
@@ -282,9 +307,17 @@ def leave():
 def cast_page():
     cast = connect()
     try:
+        global paused_since
         cast.wait(10)
         if cast.app_id not in IDLE_APPS:
-            return
+            cast.media_controller.block_until_active(5)
+            if cast.media_controller.status.player_state in ("PLAYING", "BUFFERING"):
+                paused_since = 0.0
+                return
+            paused_since = paused_since or time.time()
+            if time.time() - paused_since < away_minutes() * 60:  # paused: wait a while, it may be resumed
+                return
+        paused_since = 0.0
         if cast.app_id == DASHCAST:  # it stops listening once a page is loaded
             cast.quit_app()
             time.sleep(2)
@@ -304,13 +337,19 @@ def cast_page():
 
 
 def keep_cast():
-    told = None
+    told, wait = None, 5  # wait first, so a page left open by the previous run can reconnect (it asks every second)
     while True:
-        wake.wait(CHECK_EVERY)  # first, so a page left open by the previous run can reconnect
+        wake.wait(wait)
         wake.clear()
+        wait = CHECK_EVERY
         if showing() or time.time() < away_until:
             told = None
             continue
+        try:
+            if d.HOTSPOT:
+                asyncio.run_coroutine_threadsafe(hotspot_on(), loop).result(30)
+        except OSError as e:  # winrt errors are OSErrors; the Hub may still be reachable
+            print(time.strftime("%H:%M:%S"), "hotspot:", repr(e))
         try:
             cast_page()
         except (OSError, pychromecast.error.PyChromecastError) as e:  # Hub off or unreachable: log it once, keep trying

@@ -1,5 +1,7 @@
 {
   "hub_ip": "192.168.1.50",
+  "hub_mac": "",
+  "hotspot": false,
   "city": "Rome",
   "server_host": "192.168.1.10",
   "services": [["SSH", 22], ["Website", 80]]

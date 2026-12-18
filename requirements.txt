@@ -8,3 +8,5 @@ winrt-Windows.Media.Control
 winrt-Windows.Storage.Streams
 winrt-Windows.UI.Notifications
 winrt-Windows.UI.Notifications.Management
+winrt-Windows.Networking.Connectivity
+winrt-Windows.Networking.NetworkOperators

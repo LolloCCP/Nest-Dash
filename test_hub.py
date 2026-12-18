@@ -47,4 +47,14 @@ with tempfile.TemporaryDirectory() as folder:
     assert ask("/settings", "POST", b"[]")[0] == ask("/settings", "POST", b"{oops")[0] == 400
     assert ask("/settings", "POST", b" " * 10001)[0] == 413
     assert hub.read_settings() == {"away": 30}  # bad requests change nothing
+
+real_run = hub.subprocess.run
+dashboard.HUB_MAC = mac = "7c-d9-5c-00-00-01"
+hub.subprocess.run = lambda *a, **k: type("R", (), {"stdout": f"  192.168.137.42        {mac}     static\n"})
+hub.find_hub()
+assert dashboard.HUB_IP == "192.168.137.42"
+hub.subprocess.run = lambda *a, **k: type("R", (), {"stdout": ""})
+hub.find_hub()
+assert dashboard.HUB_IP == "192.168.137.42"  # Hub not seen: keep the last address
+hub.subprocess.run = real_run
 print("ok")

@@ -48,13 +48,15 @@ copy config.example.json config.json
 
 **2. Find the Hub's IP address**
 
-In the Google Home app, open the Hub, then its settings and device information. Reserve that address for the Hub in your router, because the dashboard stops working if it changes.
+In the Google Home app, open the Hub, then its settings and device information. Reserve that address for the Hub in your router. If you can't (Windows' mobile hotspot has no reservations), also note its MAC address: the dashboard then follows the Hub to its new address.
 
 **3. Fill in `config.json`**
 
 | Key | Meaning |
 |---|---|
 | `hub_ip` | The Hub's IP address. Only this address can open the dashboard. |
+| `hub_mac` | Optional. The Hub's MAC address, like `7c-d9-5c-00-00-00`. The dashboard looks up the Hub's current IP by it. |
+| `hotspot` | Optional. `true` if the Hub is on this PC's mobile hotspot: the dashboard turns the hotspot on at start and whenever Windows turns it off. |
 | `city` | City for the weather. Use `""` to turn the weather off. |
 | `server_host` | Address of a machine to watch. |
 | `services` | `["name", port]` pairs to check on that machine. Use `[]` for none. |
@@ -73,7 +75,7 @@ New-NetFirewallRule -DisplayName "Nest-Dash" -Direction Inbound -Protocol TCP -L
 python dashboard.py
 ```
 
-The dashboard appears on the Hub within about 30 seconds. Windows may ask to let the app read notifications.
+The dashboard appears on the Hub within about 30 seconds. If the Hub is playing something, it waits; a paused app is replaced after the "away" time from the settings. Windows may ask to let the app read notifications.
 
 ### Add your apps
 
@@ -81,7 +83,7 @@ Create a folder called `apps` next to `dashboard.py` and put shortcuts in it. Ev
 
 ### Start with Windows
 
-Press Win+R and open `shell:startup`. Create a shortcut there with this target, using your own paths:
+Press Win+R and open `shell:startup`. Create a shortcut there with this target, using your own paths (a Task Scheduler task "At log on" with the same command starts it sooner):
 
 ```
 "C:\Path\to\pythonw.exe" "C:\Path\to\Nest-Dash\dashboard.py"
