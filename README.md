@@ -75,7 +75,7 @@ New-NetFirewallRule -DisplayName "Nest-Dash" -Direction Inbound -Protocol TCP -L
 python dashboard.py
 ```
 
-The dashboard appears on the Hub within about 30 seconds. If the Hub is playing something, it waits; a paused app is replaced after the "away" time from the settings. Windows may ask to let the app read notifications.
+The dashboard appears on the Hub within about 30 seconds. If the Hub is playing something, it waits; a paused app is replaced right away. Windows may ask to let the app read notifications.
 
 ### Add your apps
 

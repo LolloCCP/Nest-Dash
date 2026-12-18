@@ -1,7 +1,6 @@
 """Google Nest Hub screen for dashboard.py: serves hub.html and the live data to the Hub, and keeps the page cast to it.
 
-Anything else playing on the Hub (YouTube, music) is left alone; the page comes back when the Hub is idle again,
-or when the other app has stayed paused as long as the "away" setting.
+Anything else playing on the Hub (YouTube, music) is left alone; the page comes back as soon as it stops or pauses.
 The launcher shows every shortcut in the apps folder: add or delete files there to change it.
 Claude requests are shown but cannot be answered here, for safety.
 """
@@ -31,7 +30,6 @@ d = None  # the running dashboard module, set by start()
 loop = asyncio.new_event_loop()  # all the media / notification calls for the Hub run here
 last_seen = 0.0  # when the page last asked for data
 away_until = 0.0
-paused_since = 0.0  # since when another app on the Hub has been paused
 wake = threading.Event()  # makes keep_cast check now
 cover = b""  # picture of the current track
 icons = {}  # app name: PNG, b"" if it has none
@@ -307,17 +305,11 @@ def leave():
 def cast_page():
     cast = connect()
     try:
-        global paused_since
         cast.wait(10)
         if cast.app_id not in IDLE_APPS:
             cast.media_controller.block_until_active(5)
             if cast.media_controller.status.player_state in ("PLAYING", "BUFFERING"):
-                paused_since = 0.0
                 return
-            paused_since = paused_since or time.time()
-            if time.time() - paused_since < away_minutes() * 60:  # paused: wait a while, it may be resumed
-                return
-        paused_since = 0.0
         if cast.app_id == DASHCAST:  # it stops listening once a page is loaded
             cast.quit_app()
             time.sleep(2)
