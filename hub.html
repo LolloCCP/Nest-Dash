@@ -28,11 +28,12 @@
   .app { padding: 0; min-height: 0; display: grid; place-content: center; background: #ffffff14; font-size: 20px; overflow: hidden }
   .app img { width: 52px; height: 52px; object-fit: contain; display: block; margin: auto }
   .app span { display: none }
-  .app.sent { outline: 3px solid var(--accent) }
-  .app.failed { outline: 3px solid #f6a09a }
+  .sent { outline: 3px solid var(--accent); outline-offset: -3px }
+  .failed { outline: 3px solid #f6a09a; outline-offset: -3px }
   #clock { font-size: min(38cqw, 65cqh); font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums }
   .icon { width: 52px; height: 52px; min-height: 0; border-radius: 26px; display: inline-grid; place-items: center; vertical-align: middle }
   .icon svg { width: 26px; fill: currentColor }
+  #tools .icon { width: min(52px, 30cqw); height: min(52px, 30cqw) }  /* three in a row on the smallest tile */
   #days { white-space: pre }
   #title, #online { font-size: 1.4em }
   #temp { font-size: 1.25em }
@@ -157,12 +158,42 @@
   #night { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 5; transition: opacity 1s }
   .dimmed #night { opacity: .7 }
 
-  #settings:not(.open) { display: none }
+  #settings:not(.open), #screen:not(.open) { display: none }
+  #screen { inset: 0; padding: 0; border-radius: 0; background: #000 }
+  #frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain }
+  #nopicture { height: 100%; display: grid; place-items: center }
   #settings { font-size: 22px }
+  .pad { display: grid; grid-template-columns: repeat(12, 1fr); gap: 8px }
+  .pad button { min-width: 0; padding: 0 }
+  .pad .word { font-size: 22px }
+  /* every macro is one cell of the home screen's grid */
+  #macros:not(.open) { padding: 0 }
+  #pads { height: 100%; overflow-y: auto; display: grid; gap: 12px; grid-template-columns: repeat(var(--across, 2), minmax(0, 1fr)); grid-auto-rows: calc((100vh - 116px) / 8) }
+  #pads button { min-height: 0; padding: 4px; border-radius: 20px; font-size: 15px; line-height: 1.15; overflow: hidden; overflow-wrap: anywhere }
+  #pads .tool { font-size: 32px; color: var(--accent) }
+  #pads .lit, #pads .tool.lit { background: var(--accent); color: #111 }
+  #pads .hold { touch-action: none }  /* a finger that slides a little is still pressing */
+  .open #pads { --across: 7; grid-auto-rows: 104px }
+  .open #pads button:not(.tool) { font-size: 20px }
+  #macro:not(.open) { display: none }
+  body:has(#macro.open) #back { z-index: 1 }
+  #macro { inset: 0; border-radius: 0; background: #14171c; padding: 16px; font-size: 22px; display: flex; flex-direction: column; gap: 12px }
+  #macrohead { display: flex; gap: 12px; align-items: center; height: 60px; padding-left: 172px }
+  #macrohead button { height: 60px; padding: 0 22px }
+  #macroname { flex: 1; min-width: 0; text-align: left; white-space: pre; overflow: hidden; text-overflow: ellipsis }
+  #macronote:empty { display: none }
+  #steps { display: flex; gap: 10px; align-items: center; height: 68px; overflow-x: auto; flex: none }
+  #steps > div { display: flex; flex: none; border-radius: 14px; background: #ffffff1f; white-space: pre }
+  #steps > .picked { outline: 3px solid var(--accent); outline-offset: -3px }
+  #steps button { padding: 0 16px; min-width: 56px; background: none }
+  #steps button:disabled { opacity: .3 }
+  #macrotabs { display: flex; gap: 8px }
+  #macrotabs button { padding: 0 16px }
+  #macrotabs .mod:not(.mod + .mod) { margin-left: auto }
   #options > div { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 10px 0; border-top: 1px solid #ffffff1f }
   #options button, #editbar button { padding: 0 18px; min-height: 52px }
   #options button { margin-left: 8px }
-  #options .on { background: var(--accent); color: #111 }
+  :is(#options, .pad, #macrotabs) .on { background: var(--accent); color: #111 }
   #options .swatch { width: 52px; border-radius: 26px }
   #options .swatch.on { outline: 3px solid #fff; outline-offset: 2px }
 
@@ -191,7 +222,8 @@
   #editbar .on { background: var(--accent); color: #111 }
   #empty { display: none; position: fixed; inset: 0; place-items: center; color: #a5abb3; pointer-events: none }
   #offline { position: fixed; inset: 0; z-index: 6; background: #0b0d10e6; display: grid; place-items: center; font-size: 36px }
-  [hidden] { display: none !important }
+  [hidden]:not(.open), .opened #empty { display: none !important }
+  .open[hidden] { display: block }  /* a page opens even if its tile is not on the home screen */
 </style>
 <canvas id="glow" width="16" height="9"></canvas>
 <button id="back">← Back</button>
@@ -202,6 +234,7 @@
 </section>
 <section id="tools">
   <button id="leave" class="icon" aria-label="Nest Hub screen"><svg viewBox="0 0 24 24"><path d="M12 3 3 10.5V21h6.5v-6h5v6H21V10.5z"/></svg></button>
+  <button id="mirror" class="icon" aria-label="Second screen"><svg viewBox="0 0 24 24"><path d="M3 4h18v13h-7v2h3v2H7v-2h3v-2H3zM5 6v9h14V6z"/></svg></button>
   <button id="gear" class="icon" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M3 5h10v2H3zM17 5h4v2h-4zM14 3h2v6h-2zM3 11h4v2H3zM11 11h10v2H11zM8 9h2v6H8zM3 17h8v2H3zM15 17h6v2h-6zM12 15h2v6h-2z"/></svg></button>
 </section>
 <section id="media">
@@ -218,6 +251,7 @@
 </section>
 <section id="notifs"><button id="clearall" class="more">Clear all</button><div id="count" class="dim"></div><div id="list"></div></section>
 <section id="apps"><div class="dim">Apps</div><div id="deck"></div></section>
+<section id="macros"><div id="pads"></div></section>
 <section id="pc">
   <div>
   <div id="bars">
@@ -239,7 +273,7 @@
   </div>
   <div class="more">
     <div class="dim">Busiest programs</div><div id="top">Reading...</div>
-    <div class="dim" style="margin-top:10px">Disks</div><div id="disks"></div>
+    <div class="row dim" style="margin-top:10px"><span>Disks</span><span id="ssd"></span></div><div id="disks"></div>
     <div class="dim" style="margin-top:10px"><span id="uptime"></span> · <span id="ip"></span> · ping <span id="ping"></span></div>
   </div>
 </section>
@@ -253,6 +287,12 @@
 </main>
 <div id="empty">Hold the screen for a second to open the settings</div>
 <section id="settings"><div id="options"></div></section>
+<section id="macro">
+  <div id="macrohead"><button id="macroname" aria-label="Rename"></button><span id="macronote" class="bad" role="status"></span><button id="try">Test</button><button id="drop">Delete</button></div>
+  <div id="steps"></div><div id="macrotabs"></div><div id="macropad" class="pad"></div>
+</section>
+<audio id="speaker" autoplay></audio>
+<section id="screen"><div id="nopicture">Connecting to the PC... Hold the screen for a second to go back.</div><video id="frame" aria-label="PC screen" autoplay muted playsinline></video></section>
 <div id="menu"></div>
 <div id="editbar"><span id="hint"></span><button id="clear">Clear</button><button id="reset">Default</button><button id="done" class="on">Done</button></div>
 <div id="night"></div>
@@ -291,6 +331,7 @@ const CHOICES = {
   clock: ['Clock', { '24h': '24 h', '12h': '12 h' }],
   night: ['Dim the screen at night', { off: 'Off', '22-7': '22 to 7', '23-7': '23 to 7', '0-8': '0 to 8' }],
   notes: ['Notifications on the home screen', { full: 'Full text', private: 'App names only' }],
+  chime: ['Notification sound', { medium: 'Medium', low: 'Low', high: 'High', off: 'Off' }],
   home: ['Return to the home screen after', { 0: 'Never', 1: '1 min', 5: '5 min' }],
   away: ['Nest Hub button leaves for', { 10: '10 min', 5: '5 min', 30: '30 min', 60: '1 hour' }],
 }
@@ -301,7 +342,8 @@ const TILES = {  // id: [name, smallest size, default place as x, y, width, heig
   tools: ['Buttons', [2, 1], [4, 0, 2, 2]],
   media: ['Media', [3, 2], [0, 2, 6, 4]],
   notifs: ['Notifications', [3, 2], [9, 0, 3, 6]],
-  apps: ['Apps', [2, 2], [0, 6, 6, 2]],
+  apps: ['Apps', [2, 2], [0, 6, 4, 2]],
+  macros: ['Macros', [2, 1], [4, 6, 2, 2]],
   pc: ['PC', [3, 2], [6, 2, 3, 4]],
   server: ['Server', [3, 2], [6, 6, 3, 2]],
   claude: ['Claude', [3, 2], [9, 6, 3, 2]],
@@ -321,6 +363,9 @@ function apply(saved) {
   for (const [id, place] of Object.entries(saved.tiles || DEFAULT))  // skips anything that does not fit
     if (id in TILES && Array.isArray(place) && place.length == 4 && place.every(Number.isInteger) && fits(id, place) && free(place)) cfg.tiles[id] = place
 
+  cfg.macros = Array.isArray(saved.macros) ? saved.macros.filter(m => Array.isArray(m?.steps)) : []
+  drawMacros()
+
   document.body.style.setProperty('--accent', cfg.accent)
   document.body.classList.toggle('plain', cfg.backdrop == 'plain')
   document.body.classList.toggle('private', cfg.notes == 'private')
@@ -336,8 +381,10 @@ function apply(saved) {
     return item
   }))
   $('options').replaceChildren(choice('Home screen', [button('Choose and arrange', false, () => edit(true))]),
+    choice('Second screen', [button('Open', false, mirror)]),
+    choice('Macros', [button('Open', false, () => open($('macros')))]),
     ...Object.entries(CHOICES).map(([id, [label, values]]) => choice(label, Object.entries(values).map(([value, text]) => {
-      const b = button(text, cfg[id] == value, () => change({ [id]: value }))
+      const b = button(text, cfg[id] == value, () => { change({ [id]: value }); if (id == 'chime') chime() })
       if (id == 'accent') { b.className += ' swatch'; b.style.background = value; b.setAttribute('aria-label', value) }
       return b
     }))))
@@ -355,6 +402,7 @@ function change(part) {
     const r = await fetch('/settings', { method: 'POST', body }).catch(() => ({}))
     saving--
     if (!r.ok) set('hint', 'Not saved: the PC did not answer')
+    return r.ok
   })
 }
 
@@ -450,18 +498,163 @@ for (const id in TILES) {
   $(id).append(cover)
 }
 $('gear').onclick = () => open($('settings'))
+// An on-screen keyboard, as the Hub may not show one. get, put: the text it edits. end: its last key, [label, action]. layer: small, big or signs
+const key = (label, press, span = 1, on = false) => { const b = button(label, on, press); if (label.length > 1) b.classList.add('word'); b.style.gridColumn = 'span ' + span; return b }
+function keyboard(pad, get, put, end, layer = get() ? 'small' : 'big') {  // as on an Italian keyboard, 12 keys to a row
+  const turn = to => { if (to != layer) keyboard(pad, get, put, end, to) }
+  const letters = text => [...text].map(c => { const s = layer == 'big' ? c.toUpperCase() : c; return key(s, () => { put(get() + s); if (layer == 'big') turn('small') }) })
+  const [top, middle, low] = layer == 'signs' ? ['/\\:;@#€$%&*+', '-_=()[]{}<>"', '~^|`°£§,.\'?'] : ['qwertyuiopèé', 'asdfghjklòàù', "zxcvbnm,.'?"]
+  pad.replaceChildren(...letters('1234567890ì'), key('Delete', () => { put([...get()].slice(0, -1).join('')); if (!get()) turn('big') }),
+    ...letters(top), ...letters(middle), key('Shift', () => turn(layer == 'big' ? 'small' : 'big'), 1, layer == 'big'), ...letters(low),
+    key('#+=', () => turn(layer == 'signs' ? 'small' : 'signs'), 1, layer == 'signs'), ...letters('!'), key('Space', () => put(get() + ' '), 7), key(end[0], end[1], 3, true))
+}
+
+// ---- macros: { name, steps, mode }, mode: none to run once, toggle or hold to repeat. Each step ['keys', [key and mouse codes]], ['text', what to type] or ['wait', milliseconds]
+const MODS = [['Ctrl', 17], ['Shift', 16], ['Alt', 18], ['Win', 91]]
+const chars = text => [...text].map(c => [c, c.charCodeAt(0)])
+const fkeys = from => Array.from({ length: 12 }, (_, i) => ['F' + (from + i), 111 + from + i])
+const KEYPADS = {
+  'Keys': [...fkeys(1), ...chars('1234567890'), ['Esc', 27], ['Tab', 9], ...chars('QWERTYUIOP'), ['Bksp', 8], ['Del', 46],
+           ...chars('ASDFGHJKL'), ['Enter', 13], ['↑', 38], ['Space', 32], ...chars('ZXCVBNM'), [',', 188], ['.', 190], ['←', 37], ['↓', 40], ['→', 39]],
+  'More': [...fkeys(13), ['Home', 36], ['End', 35], ['PgUp', 33], ['PgDn', 34], ['Ins', 45], ['PrtSc', 44], ['-', 189], ['+', 187],
+                ['Mute', 173], ['Vol −', 174], ['Vol +', 175], ['Play', 179], ['Prev', 177], ['Next', 176]],
+  'Mouse': [['Left click', 1], ['Right click', 2], ['Middle click', 4], ['Scroll up', 256], ['Scroll down', 257], ['Back button', 5], ['Forward button', 6],
+            ['Move left', 258], ['Move right', 259], ['Move up', 260], ['Move down', 261]],
+}
+const KEYNAME = Object.fromEntries([...MODS, ...Object.values(KEYPADS).flat()].map(([name, code]) => [code, name]))
+const describe = ([kind, value]) => kind == 'keys' ? value.map(k => KEYNAME[k]).join(' + ') : kind == 'text' ? `“${value}”` : `Wait ${value / 1000} s`
+const macroName = m => m.name || m.steps.map(describe).join(', ') || 'New macro'
+const MODES = [[undefined, 'Once: a tap runs it one time'], ['toggle', 'On / off: a tap starts repeating, another tap stops it'], ['hold', 'While pressed: repeats until you let go']]
+let picking = false  // the pencil is on: a tap edits
+const play = (b, steps) => tell(b, '/macro', JSON.stringify(steps))
+function pressing(b, steps) {  // repeat while the finger is down. The PC stops by itself if the beats stop
+  b.onpointerdown = async e => {
+    if (!e.isPrimary) return
+    let beat
+    const lifted = new Promise(r => {
+      b.onpointerup = b.onpointercancel = r
+      beat = setInterval(() => b.isConnected ? fetch('/macro/beat', { method: 'POST' }).catch(() => {}) : r(), 500)
+    })
+    await tell(b, '/macro/hold', JSON.stringify(steps))  // first, or a quick tap's stop could overtake it
+    await lifted
+    clearInterval(beat)
+    fetch('/macro/stop', { method: 'POST' }).catch(() => {})
+  }
+}
+let draft  // the macro being edited. picked: the step that new ones go after
+
+function drawMacros() {
+  if (cfg.tiles.macros) $('macros').style.setProperty('--across', cfg.tiles.macros[2])
+  const add = button('+', false, () => editMacro(cfg.macros.length)), pencil = button('✎', false, () => { picking = !picking; drawMacros() })
+  add.setAttribute('aria-label', 'New keybind or macro'); pencil.setAttribute('aria-label', 'Edit a macro'); pencil.setAttribute('aria-pressed', picking)
+  add.className = 'tool'; pencil.className = picking ? 'tool lit' : 'tool'
+  $('pads').replaceChildren(...cfg.macros.map((m, i) => {
+    const b = button((m.mode ? '⟳ ' : '') + macroName(m), false, null)
+    b.dataset.macro = i
+    if (picking) b.onclick = () => editMacro(i)
+    else if (m.mode == 'hold') { b.classList.add('hold'); pressing(b, m.steps) }
+    else if (m.mode == 'toggle') b.onclick = () => tell(b, '/macro/toggle', JSON.stringify(m.steps)).then(poll).catch(() => {})
+    else b.onclick = () => play(b, m.steps)
+    return b
+  }), add, ...cfg.macros.length ? [pencil] : [])
+}
+function editMacro(at) {
+  const { name, steps, mode } = cfg.macros[at] || { name: '', steps: [] }
+  send('/macro/stop')  // once changed, its button could not stop it
+  if (picking) { picking = false; drawMacros() }
+  draft = { at, name, mode, steps: [...steps], picked: steps.length - 1, tab: 'Keys', mods: [], paged: $('macros').matches('.open') }
+  set('drop', 'Delete'); set('macronote', '')
+  open($('macro')); drawSteps(); drawPad()
+}
+function saveMacro() {  // on leaving the page, however that happens. A macro without steps is removed
+  const { at, name, steps, mode } = draft, macros = [...cfg.macros], mine = draft
+  if (steps.length) macros[at] = { name: name.trim(), steps, mode }
+  else macros.splice(at, 1)
+  if (JSON.stringify(macros) == JSON.stringify(cfg.macros)) return
+  change({ macros }).then(ok => {
+    if (ok || $('macro').matches('.open')) return
+    draft = mine  // still there, to try again
+    open($('macro')); drawSteps(); drawPad()
+    set('drop', 'Delete'); set('macronote', 'Not saved')
+  })
+}
+function insertStep(step) { draft.steps.splice(++draft.picked, 0, step); drawSteps() }
+function removeStep() {
+  draft.steps.splice(draft.picked, 1)
+  draft.picked = Math.max(draft.picked - 1, Math.min(draft.steps.length, 1) - 1)
+  drawSteps()
+}
+function drawSteps() {
+  const { steps, picked } = draft
+  set('macroname', draft.tab == 'Name' ? draft.name + '|' : '✎ ' + macroName(draft))
+  $('steps').replaceChildren(...steps.map((step, i) => {
+    const chip = el('div', i == picked ? 'picked' : '', ''), text = describe(step)
+    chip.append(button(text.length > 32 ? '…' + text.slice(-30) : text, false, () => {
+      draft.picked = i
+      if (step[0] == 'text') draft.tab = 'Text'
+      drawSteps(); drawPad()
+    }))
+    if (i != picked) return chip
+    const tool = (sign, label, off, click) => { const b = button(sign, false, click); b.setAttribute('aria-label', label); b.disabled = off; chip.append(b) }
+    const move = by => () => { [steps[i], steps[i + by]] = [steps[i + by], steps[i]]; draft.picked += by; drawSteps() }
+    tool('◀', 'Earlier', i == 0, move(-1)); tool('▶', 'Later', i == steps.length - 1, move(1)); tool('×', 'Remove step', false, removeStep)
+    return chip
+  }))
+  if (!steps.length) $('steps').append(el('span', 'dim', 'Tap what it should do, in order. It saves by itself. To change it later, tap ✎.'))
+  $('steps').children[picked]?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
+function drawPad() {
+  const { tab, mods } = draft, pad = $('macropad')
+  const go = tab => () => { draft.tab = tab; draft.mods = []; drawSteps(); drawPad() }
+  const press = codes => { insertStep(['keys', codes]); if (draft.mods.length) { draft.mods = []; drawPad() } }
+  const tabs = ['Keys', 'More', 'Mouse', 'Text', 'Wait', 'Repeat'].map(t => button(t, t == tab, go(t)))
+  if (tab in KEYPADS) {
+    if (mods.length) tabs.push(button('Only these', false, () => press(mods)))
+    tabs.push(...MODS.map(([name, code]) => {
+      const b = button(name, mods.includes(code), () => {
+        draft.mods = MODS.map(m => m[1]).filter(c => mods.includes(c) != (c == code))
+        drawPad()
+      })
+      b.classList.add('mod')
+      return b
+    }))
+  }
+  $('macrotabs').replaceChildren(...tabs)
+  const typed = () => draft.steps[draft.picked]?.[0] == 'text' ? draft.steps[draft.picked][1] : ''
+  if (tab == 'Name') keyboard(pad, () => draft.name, text => { draft.name = text.slice(0, 30); drawSteps() }, ['Done', go('Keys')])
+  else if (tab == 'Text') keyboard(pad, typed, text => {  // writes in the picked step, or starts a new one
+    if (!typed()) { if (text) insertStep(['text', text]) }
+    else if (!text) removeStep()
+    else { draft.steps[draft.picked] = ['text', text.slice(0, 500)]; drawSteps() }
+  }, ['Enter', () => insertStep(['keys', [13]])], 'small')
+  else if (tab == 'Wait') pad.replaceChildren(...[100, 250, 500, 1000, 2000, 5000, 10000].map(ms => key(ms / 1000 + ' s', () => insertStep(['wait', ms]), 3)))
+  else if (tab == 'Repeat') pad.replaceChildren(...MODES.map(([mode, text]) => key(text, () => { draft.mode = mode; drawPad() }, 12, draft.mode == mode)),
+    Object.assign(el('div', 'dim', 'For a slower repeat, add a Wait step at the end. Test always runs it once.'), { style: 'grid-column: span 12' }))
+  else pad.replaceChildren(...KEYPADS[tab].map(([name, code]) => key(name, () => press([...draft.mods, code]), tab == 'Mouse' ? 3 : 1)))
+}
+$('macroname').onclick = () => { draft.tab = 'Name'; drawSteps(); drawPad() }
+$('try').onclick = () => play($('try'), draft.steps)
+$('drop').onclick = () => {
+  if ($('drop').textContent == 'Delete') return set('drop', 'Sure?')
+  draft.steps = []
+  $('back').click()
+}
+
 $('done').onclick = () => edit(false)
 $('reset').onclick = () => change({ tiles: DEFAULT })
 $('clear').onclick = () => change({ tiles: {} })
 
-// Holding the home screen opens the settings, so they can be reached without the Buttons tile
+// Holding the home screen opens the settings, so they can be reached without the Buttons tile. Holding the second screen leaves it
 let hold, held = false
 const letGo = () => clearTimeout(hold)
 addEventListener('pointerdown', e => {
   letGo(); held = false
-  if (document.body.matches('.editing, .opened')) return
+  const leaving = $('screen').matches('.open')
+  const macro = e.target.closest('[data-macro]')
+  if (macro?.matches('.hold')) return  // that press repeats it
+  if (document.body.matches('.editing, .opened') && !leaving && !macro) return
   const [x, y] = [e.clientX, e.clientY]
-  hold = setTimeout(() => { held = true; open($('settings')) }, 900)
+  hold = setTimeout(() => { held = true; if (macro) return editMacro(+macro.dataset.macro); if (leaving) hangUp(); open(leaving ? null : $('settings')) }, 900)
   onpointermove = e => { if (Math.hypot(e.clientX - x, e.clientY - y) > 15) letGo() }
 })
 addEventListener('pointerup', letGo); addEventListener('pointercancel', letGo)
@@ -475,6 +668,7 @@ function dim() {  // a touch lights the screen for 30 s
 }
 addEventListener('pointerdown', () => { lastTouch = Date.now(); dim() }, true)
 setInterval(() => {
+  if ($('screen').matches('.open')) lastTouch = Date.now()  // a second screen is in use without being touched
   dim()
   if (+cfg.home && Date.now() - lastTouch > cfg.home * 60000 && document.querySelector('.open')) open(null)
 }, 1000)
@@ -508,9 +702,37 @@ function plot(hours) {
   pick(0)
 }
 
+// Two notes at the volume from the settings, also when the Hub is louder than that. The PC raises the whole Hub to it, so the PC's own sound is turned down as much meanwhile
+let heard, tones
+async function chime() {
+  if (cfg.chime == 'off') return
+  const r = await fetch('/chime/' + cfg.chime, { method: 'POST' }).catch(() => ({}))
+  const volumes = r.ok ? await r.json() : [1, 1, 0.5]  // not raised: still better than silence
+  if (!volumes) return  // one is ringing already
+  $('speaker').volume = volumes[0] / volumes[1] || 0
+  setTimeout(() => { $('speaker').volume = 1 }, 2000)
+  tones ??= new AudioContext()
+  await tones.resume();
+  [880, 1318.5].forEach((pitch, i) => {
+    const start = tones.currentTime + 0.3 + i * 0.16, note = tones.createOscillator(), loud = tones.createGain()  // 0.3: the volume has to arrive first
+    note.frequency.value = pitch
+    loud.gain.setValueAtTime(0, start)
+    loud.gain.linearRampToValueAtTime(0.6 * volumes[2] / volumes[1], start + 0.01)
+    loud.gain.exponentialRampToValueAtTime(0.001, start + 1)
+    note.connect(loud).connect(tones.destination)
+    note.start(start); note.stop(start + 1)
+  })
+}
+
 function show(s) {
   if (s.version != (version ??= s.version)) return location.reload()  // the page was updated on the PC
   if (!saving) apply(s.settings)
+  const repeats = JSON.stringify(s.macro)
+  document.querySelectorAll('#pads [data-macro]').forEach(b => {
+    const m = cfg.macros[b.dataset.macro]
+    b.classList.toggle('lit', !!m.mode && JSON.stringify(m.steps) == repeats)
+    if (m.mode == 'toggle') b.setAttribute('aria-pressed', b.matches('.lit'))
+  })
   const w = s.weather, m = s.media, c = s.claude
   if (w) {
     set('temp', `${Math.round(w.now.temperature_2m)}° ${w.text}`)
@@ -558,15 +780,14 @@ function show(s) {
       img.src = '/icon/' + encodeURIComponent(name); img.alt = ''
       b.setAttribute('aria-label', name)
       b.append(img, el('span', '', name))
-      b.onclick = async () => {
-        const r = await fetch('/launch/' + encodeURIComponent(name), { method: 'POST' }).catch(() => ({}))
-        const cls = r.ok ? 'sent' : 'failed'
-        b.classList.add(cls); setTimeout(() => b.classList.remove(cls), 1500)
-      }
+      b.onclick = () => tell(b, '/launch/' + encodeURIComponent(name))
       return b
     }))
   }
 
+  const fresh = s.notifs.filter(n => !heard?.has(n.id))
+  if (heard && fresh.length) chime()  // not for those that were there when the page opened
+  heard = new Set([...heard || [], ...fresh.map(n => n.id)])
   const key = JSON.stringify(s.notifs)
   if (key != notes) {  // only on change, so the list keeps its scroll position
     notes = key
@@ -587,8 +808,9 @@ function show(s) {
 
   if (s.stats) {
     const [cpu, gpu, vram, vramAll, ram, ramAll, rx, tx] = s.stats
-    set('cpu', cpu + '%'); width('cpubar', cpu)
-    set('gpu', gpu + '%'); width('gpubar', gpu)
+    const warm = (t, use) => (t == null ? '' : t + '° · ') + use + '%'
+    set('cpu', warm(s.temps.cpu, cpu)); width('cpubar', cpu)
+    set('gpu', warm(s.temps.gpu, gpu)); width('gpubar', gpu)
     set('ram', `${gb(ram)} / ${Math.round(ramAll / 2 ** 30)} GB`); width('rambar', ram * 100 / ramAll)
     set('vram', `${gb(vram)} / ${Math.round(vramAll / 2 ** 30)} GB`); width('vrambar', vram * 100 / vramAll)
     history = [...history, [cpu, gpu, rx, tx]].slice(-120)
@@ -597,6 +819,7 @@ function show(s) {
     line('downline', history.map(h => h[2]), peak); line('upline', history.map(h => h[3]), peak)
     set('down', '↓ ' + rate(rx)); set('up', '↑ ' + rate(tx))
   }
+  set('ssd', s.temps.ssd == null ? '' : `SSD ${s.temps.ssd}°`)
   set('ping', s.net.ping == null ? 'Offline' : Math.round(s.net.ping) + ' ms')
 
   set('ip', s.net.ip)
@@ -631,10 +854,17 @@ async function pollPc() {
   }
 }
 setInterval(() => pollPc().catch(() => {}), 3000)
+async function tell(b, path, body) {  // the button shows how it went
+  const r = await fetch(path, { method: 'POST', body }).catch(() => ({}))
+  const cls = r.ok ? 'sent' : 'failed'
+  b.classList.add(cls); setTimeout(() => b.classList.remove(cls), 1500)
+  return r.ok
+}
 const send = path => fetch(path, { method: 'POST' }).then(poll).catch(() => {})
 document.querySelectorAll('[data-press]').forEach(b => b.onclick = () => send('/press/' + b.dataset.press))
 
 function open(tile) {  // null: back to the home screen
+  if ($('macro').matches('.open') && tile != $('macro')) saveMacro()
   document.querySelector('.open')?.classList.remove('open')
   tile?.classList.add('open')
   document.body.classList.toggle('opened', !!tile)
@@ -642,7 +872,55 @@ function open(tile) {  // null: back to the home screen
 }
 document.querySelectorAll('#home section').forEach(t => t.onclick = e => { if (!e.target.closest('button') && !['clocktile', 'tools'].includes(t.id)) open(t) })
 $('leave').onclick = () => send('/leave')
-$('back').onclick = () => open(null)
+$('back').onclick = () => open($('macro').matches('.open') && draft.paged ? $('macros') : null)
+
+// Live video or sound from the PC over WebRTC. lost: called when it did not connect or broke off
+function receive(kind, path, player, lost) {
+  const p = new RTCPeerConnection()
+  p.onconnectionstatechange = () => { if (['failed', 'disconnected', 'closed'].includes(p.connectionState)) lost(p) }
+  p.ontrack = e => {
+    if (kind == 'video') e.receiver.jitterBufferTarget = 0  // least delay; sound would crackle
+    player.srcObject = new MediaStream([e.track])
+    // The Hub blocks sound on a page that was just cast, but not once that page has reloaded
+    player.play().catch(e => { if (e.name == 'NotAllowedError' && performance.getEntriesByType('navigation')[0].type != 'reload') location.reload() })
+  }
+  const connect = async () => {
+    p.addTransceiver(kind, { direction: 'recvonly' })
+    const offer = await p.createOffer()
+    await p.setLocalDescription({ type: 'offer', sdp: offer.sdp.replace('useinbandfec=1', 'useinbandfec=1;stereo=1') })  // else Chrome plays mono
+    if (p.iceGatheringState != 'complete') await new Promise(r => p.onicecandidate = e => { if (!e.candidate) r() })
+    const r = await fetch(path, { method: 'POST', body: p.localDescription.sdp, signal: AbortSignal.timeout(6000) })
+    if (!r.ok) throw Error(r.status)
+    await p.setRemoteDescription({ type: 'answer', sdp: await r.text() })
+  }
+  connect().catch(e => { console.error(e); lost(p) })
+  return p
+}
+
+let peer, retry
+function hangUp() { clearTimeout(retry); peer?.close(); peer = null; $('frame').srcObject = null }
+function mirror() {
+  hangUp()
+  open($('screen'))
+  peer = receive('video', '/screen', $('frame'), p => {
+    if (p != peer) return
+    hangUp()
+    if ($('screen').matches('.open')) retry = setTimeout(mirror, 1000)
+  })
+}
+
+// The Hub as a Windows speaker, on every page
+let ear
+function listen() {
+  ear = receive('audio', '/sound', $('speaker'), p => {
+    if (p != ear) return
+    ear = null
+    p.close()
+    setTimeout(listen, 5000)
+  })
+}
+listen()
+$('mirror').onclick = mirror
 
 let fails = 0
 async function run() {

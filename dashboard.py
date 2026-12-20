@@ -11,7 +11,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from winrt.windows.ui.notifications import NotificationKinds, KnownNotificationBindings
 from winrt.windows.ui.notifications.management import UserNotificationListener, UserNotificationListenerAccessStatus
 
-import hub
+import hub, phone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, "config.json")
@@ -199,13 +199,15 @@ async def read_notifications(listener):
     out = []
     try:
         for n in await listener.get_notifications_async(NotificationKinds.TOAST):
+            if n.app_info.app_user_model_id == "kdeconnect.daemon":  # gone within a moment: phone.py has them
+                continue
             b = n.notification.visual.get_binding(KnownNotificationBindings.toast_generic)
             texts = [t.text for t in b.get_text_elements()] if b else []
             out.append((n.id, n.app_info.display_info.display_name, texts,
                         "yourphone" in n.app_info.app_user_model_id.lower(), n.creation_time.timestamp()))  # Phone Link's package, any UI language
     except OSError:
         pass
-    return out[::-1]  # newest first
+    return sorted(out[::-1] + phone.read(), key=lambda n: n[4], reverse=True)  # newest first
 
 
 def is_video(s):

@@ -8,8 +8,11 @@ Turn a Google Nest Hub into a live touch dashboard for your Windows PC. No custo
 
 - **Media**: cover art, progress and controls for whatever Windows is playing. The background takes its colours from the cover.
 - **Apps**: a stream-deck-style launcher. Tap to start an app, tap again to minimize it, once more to bring it back.
-- **PC**: CPU, GPU, RAM, VRAM, network, busiest programs, free disk space.
-- **Notifications**: Windows and Phone Link notifications. Delete one with ×, or open the page and tap **Clear all**. This clears them in Windows, not on your phone.
+- **Macros**: buttons that press keys, click, scroll or type on the PC: once, on / off, or while pressed.
+- **Second screen**: shows one of your PC's monitors, live.
+- **Speaker**: plays the PC's sound on the Hub.
+- **PC**: CPU, GPU, RAM, VRAM, network, temperatures, busiest programs, free disk space.
+- **Notifications**: from Windows, Phone Link and [KDE Connect](https://kdeconnect.kde.org), with a sound. Delete one with ×, or open the page and tap **Clear all**. Only those from KDE Connect are also removed from your phone.
 - **Weather**: now, with graphs of the next 24 hours and 7 days ([Open-Meteo](https://open-meteo.com), no account needed).
 - **Server**: whether the services on one machine of yours are up, and how fast they answer.
 - **Claude**: what [Claude Code](https://claude.com/claude-code) is doing (optional).
@@ -25,6 +28,25 @@ Tap a tile to open its full page.
 Open the settings (sliders button, or hold the home screen for a second) and choose **Choose and arrange**. Drag in only the elements you want, move them, and pull a corner to resize. Everything snaps to a 12 x 8 grid.
 
 ![Layout editor](docs/editor.png)
+
+### Macros
+
+![Macro editor](docs/macros.png)
+
+Drag the Macros tile in from the layout editor, or use **Open** in the settings. Every button is one grid cell. Tap **+** and then what it should do, in order: key combinations, mouse clicks, scrolling and moves, text, waits. A keybind is a macro with one step. Changes save by themselves.
+
+The **Repeat** tab makes it repeat, on / off or while pressed. Only one macro repeats at a time, and it stops if the PC hears nothing from the Hub for a few seconds. To change, rename or delete a macro, tap the pencil and then its button.
+
+Keys go to the window in front. Windows ignores them while a program running as admin is in front.
+
+### Second screen and speaker
+
+- **Second screen** (monitor button) is view only. Hold it for a second to go back. It shows your smallest monitor, or one that is not the main one if they are equal. For extra desktop space, add a 1024 x 600 virtual monitor with [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver): the dashboard turns it on only while the page is open.
+- **Speaker**: the Hub plays what Windows sends to the output named in `SPEAKERS` in `hub.py`, by default `Realtek Digital Output`, an optical port with nothing plugged in. Choose that output in Windows, for everything or per app.
+
+### CPU temperature
+
+The graphics card and SSD temperatures just work. The CPU's sensor answers only to admins: with [Fan Control](https://getfancontrol.com) installed, run `powershell -ExecutionPolicy Bypass -File cpu_temp.ps1 -Install` once. To remove it, delete the scheduled task `HubCpuTemp` and the folder of that name in Program Files.
 
 The settings also cover colours, 12/24 h clock, night dimming, hiding notification text and timers.
 
@@ -106,7 +128,7 @@ Add this to `~/.claude/settings.json`, with your own path:
 }
 ```
 
-The Hub only shows Claude's status. It cannot approve anything.
+The Hub shows Claude's status and has no approve button. A macro that presses Enter can still answer a prompt that is in front.
 
 ## Using it next to Google's own screen
 
@@ -122,8 +144,8 @@ Google does not allow third-party tabs on the Hub, so the two take turns:
 
 ## Security
 
-- The page is plain HTTP and is served only to the IP address in `hub_ip`. Use it on a network you trust, and do not forward port 8766 to the internet.
-- Anyone who can touch the Hub can read your notifications, control your media and start the apps in `apps`. You can hide notification text on the home screen in the settings.
+- The page is plain HTTP and is served only to the IP address in `hub_ip`. A device that takes over that address could type on your PC through macros. Use it on a network you trust, and do not forward port 8766 to the internet.
+- Anyone who can touch the Hub can read your notifications, control your media, start the apps in `apps`, and run or create macros, which can type anything on your PC. You can hide notification text on the home screen in the settings.
 
 ## Problems
 

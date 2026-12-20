@@ -1,5 +1,9 @@
 PyChromecast
+aiortc
+mss>=10.2
+Pillow
 psutil
+soundcard
 winrt-runtime
 winrt-Windows.ApplicationModel
 winrt-Windows.Foundation
